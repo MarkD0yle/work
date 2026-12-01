@@ -7,6 +7,7 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { navigateToPage, type NavParams } from "../lib/navigation";
 import { THREADS, type Thread } from "../components/reports-inbox/model";
 import { InboxPeek } from "../components/tradey-home/InboxPeek";
+import { MarketClocks } from "../components/tradey-home/MarketClocks";
 import { inboxCounts } from "../components/tradey-home/inbox";
 import {
   AREAS,
@@ -587,6 +588,7 @@ function HomeScreen() {
           </div>
         </div>
       </header>
+      <MarketClocks homeTz={ME.tz} />
 
       <div className="flex min-h-0 flex-1">
         <main className="relative min-w-0 flex-1 overflow-y-auto">

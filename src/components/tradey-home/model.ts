@@ -74,7 +74,7 @@ export type CreateOption = {
   scopes: string[];
 };
 
-export const ME = { first: "Mark", initials: "MD", desk: "FX Execution · London" };
+export const ME = { first: "Mark", initials: "MD", desk: "FX Execution · London", tz: "Europe/London" };
 
 /* ------------------------------------------------------------------ *
  * Areas
