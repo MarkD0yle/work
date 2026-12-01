@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Banner, ChipToggle, FilterBar, FilterSelect, PageHeader, SegmentedControl, Tabs, tokens, type Option } from "../components/patterns";
 import { useLocalStorage } from "../hooks/useLocalStorage";
+import { clearNavParams, peekNavParams } from "../lib/navigation";
 import { HistoryPanel } from "../components/reports-inbox/HistoryPanel";
 import { ActionBar, type RunRequest } from "../components/reports-inbox/ActionBar";
 import { ThreadList, type Selection } from "../components/reports-inbox/ThreadList";
@@ -18,14 +19,14 @@ import {
   type Thread,
 } from "../components/reports-inbox/model";
 
-export const title = "BestX · Reports Inbox";
+export const title = "TradeY · Reports Inbox";
 export const section = "dashboards";
 export const fullWidth = true;
 
 /* ------------------------------------------------------------------ *
- * BestX — Reports inbox
+ * TradeY — Reports inbox
  *
- * Every report BestX produces, in one mail-style inbox:
+ * Every report TradeY produces, in one mail-style inbox:
  *   - Scheduled & analytics: recurring reports with recipients and a
  *     frequency. Feed the Trend, Cost, Benchmark and RFQ views.
  *   - Exceptions: condition-driven checks that flag trades to investigate.
@@ -77,6 +78,9 @@ const FREQ_OPTIONS: { value: Frequency; label: string }[] = [
   { value: "On upload", label: "On upload" },
 ];
 
+const TAB_IDS: TabId[] = ["all", "analytics", "exception", "posttrade", "regulatory", "processing"];
+const isTabId = (v: string | undefined): v is TabId => TAB_IDS.includes(v as TabId);
+
 const inTab = (t: Thread, tab: TabId) =>
   tab === "processing" ? t.kind === "processing" : t.kind !== "processing" && (tab === "all" || t.kind === tab);
 
@@ -114,15 +118,19 @@ function finishedRun(t: Thread, run: Run): Run {
 export default function ReportsInbox() {
   const [threads, setThreads] = useState<Thread[]>(THREADS);
   const [layout, setLayout] = useLocalStorage<Layout>("reports-inbox.layout", "inline");
-  const [tab, setTab] = useState<TabId>("all");
+  // Another page (TradeY Home) can open the inbox on a tab and thread.
+  const [handoff] = useState(() => peekNavParams("reports-inbox"));
+  useEffect(() => clearNavParams(), []);
+  const [tab, setTab] = useState<TabId>(() => (isTabId(handoff.tab) ? handoff.tab : "all"));
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<RunStatus | "">("");
   const [freq, setFreq] = useState<Frequency | "">("");
   const [attention, setAttention] = useState(false);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [mine, setMine] = useState(false);
-  const [selected, setSelected] = useState<Selection | null>({ threadId: "e-spread", runId: null });
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(["e-spread"]));
+  const openId = THREADS.some((t) => t.id === handoff.thread) ? handoff.thread : "e-spread";
+  const [selected, setSelected] = useState<Selection | null>({ threadId: openId, runId: null });
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set([openId]));
   const fileInput = useRef<HTMLInputElement>(null);
   // Ids for runs and uploads made on this page.
   const seq = useRef(0);
@@ -297,7 +305,7 @@ export default function ReportsInbox() {
       {/* sm:pl-36 clears the app's fixed Home pill; below sm it sits above. */}
       <PageHeader
         className="pt-16 sm:pt-4 sm:pl-36"
-        eyebrow="BestX · Reports"
+        eyebrow="TradeY · Reports"
         title="Reports inbox"
         description="Every report run lands here. Open a report to see its earlier runs."
         meta={

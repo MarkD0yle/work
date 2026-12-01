@@ -189,16 +189,22 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
     tags: ["tca", "execution", "benchmarks"],
     motif: "chart",
   },
-  "bestx-exceptions": {
+  "tradey-home": {
     description:
-      "Visual uplift of the BestX exception reports — a scannable report list plus a KPI-led results view with one sign convention.",
+      "A personal TradeY start page: continue where you left off, favourites and recents, area doors with top tasks, one New menu and ⌘K.",
+    tags: ["tradey", "home", "favourites", "navigation"],
+    motif: "panel",
+  },
+  "tradey-exceptions": {
+    description:
+      "Visual uplift of the TradeY exception reports — a scannable report list plus a KPI-led results view with one sign convention.",
     tags: ["tca", "exceptions", "best-execution", "redesign"],
     motif: "chart",
   },
   "reports-inbox": {
     description:
-      "BestX reports as a mail-style inbox: each report definition is a thread of runs, with exceptions, post-trade uploads, regulatory packs and the processing jobs they depend on.",
-    tags: ["bestx", "reports", "inbox", "scheduling"],
+      "TradeY reports as a mail-style inbox: each report definition is a thread of runs, with exceptions, post-trade uploads, regulatory packs and the processing jobs they depend on.",
+    tags: ["tradey", "reports", "inbox", "scheduling"],
     motif: "panel",
   },
   "liquidity-ladder": {

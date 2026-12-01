@@ -20,7 +20,7 @@ export type RunStatus = "succeeded" | "failed" | "running" | "queued" | "waiting
 
 export type Frequency = "Daily" | "Weekly" | "Monthly" | "Quarterly" | "Every 15 min" | "On upload";
 
-/** BestX analytical outputs a report feeds. */
+/** TradeY analytical outputs a report feeds. */
 export type Output = "Trend" | "Cost" | "Benchmark" | "RFQ";
 
 export type Condition = { field: string; op: string; value: string };
@@ -214,7 +214,7 @@ export const THREADS: Thread[] = [
     id: "p-fix",
     kind: "processing",
     name: "Trade ingestion · FIX drop copy",
-    description: "Streams executed trades from the OMS drop copy into BestX.",
+    description: "Streams executed trades from the OMS drop copy into TradeY.",
     frequency: "Every 15 min",
     owner: "Data operations",
     recipients: [],

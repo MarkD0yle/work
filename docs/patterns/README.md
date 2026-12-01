@@ -33,14 +33,14 @@ Page counts are approximate. They show how many pages hold a local version today
 | 3 | List → detail | `SplitView` | ~14 | gm-rfq-inbox, clo-surveillance, my-queue |
 | 4 | Metric card | `MetricCard`, `MetricGrid`, `DeltaText` | ~61 | settlement-fails, repo-financing, nav-signoff |
 | 5 | Sparkline | `Sparkline` | ~12 | settlement-fails, ops-overview |
-| 6 | Progress / bullet | `ProgressBar`, `BulletBar` | ~49 | blotter, bestx-exceptions, nav-signoff |
+| 6 | Progress / bullet | `ProgressBar`, `BulletBar` | ~49 | blotter, tradey-exceptions, nav-signoff |
 | 7 | Status badge | `StatusBadge` | ~63 | oversight, reconciliation, heatmap |
 | 8 | Status strip | `StatusStrip` | ~33 | mortgage-pipeline, gm-clearing-margin |
 | 9 | Banner | `Banner`, `BannerStack` | ~11 | ops-overview, capital-adequacy |
 | 10 | Empty state | `EmptyState` | ~37 | clo-surveillance, loan-book-health |
-| 11 | Segmented / tabs | `SegmentedControl`, `Tabs` | ~39 | climate-portfolio, oversight, bestx-exceptions |
+| 11 | Segmented / tabs | `SegmentedControl`, `Tabs` | ~39 | climate-portfolio, oversight, tradey-exceptions |
 | 12 | Filter bar | `FilterBar`, `FilterSelect`, `ChipToggle` | ~44 | aml-alert-operations, fund-flows |
-| 13 | Table toolbar | `TableToolbar`, `ExportButton` | ~18 | blotter, bestx-exceptions |
+| 13 | Table toolbar | `TableToolbar`, `ExportButton` | ~18 | blotter, tradey-exceptions |
 | 14 | Data table | `DataTable`, `MonitorGrid` | ~50 | climate-portfolio, private-markets, oversight |
 | 15 | Ranked list | `RankedList` | ~16 | mortgage-pipeline, loan-book-health |
 | 16 | Timeline | `Timeline` | ~23 | trade-investigation, fund-connect |
@@ -54,7 +54,7 @@ Page counts are approximate. They show how many pages hold a local version today
 | 24 | Edit panel | `EditPanel`, `PanelInput`, `PanelSelect` | ~4 | settings, banking-book-rate-risk, fund-flows |
 | 25 | Drill-in panel | `PanelTrail`, `usePanelStack` | ~3 | order-config-patterns, accordion-modal-forms |
 | 26 | Compare panel | `ComparePanel` | ~2 | reconciliation, collateral-optimizer |
-| 27 | Comment thread | `CommentThread` | ~4 | bestx-exceptions, new-product-approval |
+| 27 | Comment thread | `CommentThread` | ~4 | tradey-exceptions, new-product-approval |
 | 28 | Help panel | `HelpPanel`, `useFieldHelp` | 0 (new) | candidates: client-onboarding, counterparty-onboarding |
 | 29 | Command palette | `CommandPalette`, `useCommandShortcut` | 0 (new) | candidate: Sidebar (90+ screens, no search) |
 | 30 | Facet rail | `FacetRail` | ~3 | loan-book-health, aml-alert-operations |

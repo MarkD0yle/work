@@ -78,7 +78,7 @@ export default function GalleryPage() {
   const [query, setQuery] = useState("");
   const [activeSection, setActiveSection] = useState<string | null>(null);
   const [activeTags, setActiveTags] = useState<Set<string>>(new Set());
-  const [sort, setSort] = useState<SortKey>("title");
+  const [sort, setSort] = useState<SortKey>("recent");
   // Direction for the Recent sort: "desc" = newest first (default).
   // Clicking Recent while it is already active flips the direction.
   const [recentDir, setRecentDir] = useState<"desc" | "asc">("desc");

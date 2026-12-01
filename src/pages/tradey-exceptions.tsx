@@ -12,12 +12,12 @@ import {
 } from "../components/highcharts/chart-query";
 import { TONE } from "../lib/highcharts";
 
-export const title = "BestX · Exception Reports";
+export const title = "TradeY · Exception Reports";
 export const section = "dashboards";
 export const fullWidth = true;
 
 /* ------------------------------------------------------------------ *
- * BestX — Exception Reports (visual uplift)
+ * TradeY — Exception Reports (visual uplift)
  *
  * Two screens from the live TCA client, reworked:
  *
@@ -120,7 +120,7 @@ const REPORTS: Report[] = [
       { field: "Directed", op: "=", value: "Not directed" },
       { field: "Trade age", op: ">", value: "30 seconds" },
     ],
-    recipients: ["state_street_support@bestx.co.uk"],
+    recipients: ["state_street_support@tradey.co.uk"],
     frequency: "Daily",
     runAt: "07:30",
     active: false,
@@ -930,7 +930,7 @@ function EmptyState({ asset, searching }: { asset: AssetClass; searching: boolea
       <p className="mt-1 max-w-sm text-sm text-neutral-500">
         {searching
           ? "Try a report name, a condition such as “spread”, or a recipient email."
-          : "Reports are set up by your BestX administrator. Ask them to add one for this asset class."}
+          : "Reports are set up by your TradeY administrator. Ask them to add one for this asset class."}
       </p>
     </div>
   );
@@ -1537,7 +1537,7 @@ function ReportView({ reportIds, onBack }: { reportIds: string[]; onBack: () => 
             <div className="grid gap-4 xl:grid-cols-3">
               <ChartFrame
                 title="Spread & impact cost"
-                hint="Actual paid vs BestX expected"
+                hint="Actual paid vs TradeY expected"
                 dimensions={[{ id: "Component", label: "Component" }]}
                 sortable={false}
                 getData={spreadData}
@@ -1796,7 +1796,7 @@ function TradeTable({ trades }: { trades: TradeException[] }) {
  * Page
  * ==================================================================== */
 
-export default function BestxExceptions() {
+export default function TradeYExceptions() {
   const [running, setRunning] = useState<string[] | null>(null);
   const current = running ? REPORTS.find((r) => r.id === running[0]) : null;
 

@@ -180,7 +180,8 @@ const SLUG_SECTION: Record<string, string> = {
   "settlement-fails": "dashboards",
   "pension-funding": "dashboards",
   "clo-surveillance": "dashboards",
-  "bestx-exceptions": "dashboards",
+  "tradey-exceptions": "dashboards",
+  "tradey-home": "dashboards",
   "reports-inbox": "dashboards",
 
   // Global Markets — trade lifecycle, one page per stage
