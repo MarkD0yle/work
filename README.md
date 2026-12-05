@@ -25,6 +25,8 @@ Think of it as a design/UX sandbox rather than a wired-up product. There's no ba
 
 > **Execution Analytics** (`src/pages/execution-analytics.tsx`) is a multi-screen product shell rather than a single page: its rail, toolbar, tokens, `DataTable` and `ChartPanel` live in [`src/components/exec-analytics/`](src/components/exec-analytics). Screen conventions are in its `BRIEF.md`; brand strings come only from `config/brand.ts`.
 
+> **Ballast** (`src/pages/ballast.tsx`) is a working collateral desk: agree or dispute margin calls, then send the cheapest eligible collateral before each cut-off. It joins the gallery's separate collateral screens into one product on one dataset, built only from `src/components/patterns`. Demo script and design decisions: [`src/components/ballast/README.md`](src/components/ballast/README.md).
+
 ## Getting started
 
 ```bash
