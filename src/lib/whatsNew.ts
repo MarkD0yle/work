@@ -26,6 +26,14 @@ function day(year: number, month: number, date: number) {
 
 export const ANNOUNCEMENTS: Omit<FeedItem, "kind">[] = [
   {
+    id: "ballast",
+    ts: day(2026, 12, 5),
+    title: "Ballast, a collateral desk",
+    summary:
+      "Agree or dispute margin calls, then send the cheapest eligible collateral before each cut-off. One working product built from the shared patterns.",
+    slug: "ballast",
+  },
+  {
     id: "landing",
     ts: day(2026, 11, 10),
     title: "A new home page",
