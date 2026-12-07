@@ -17,7 +17,8 @@ export type Motif =
   | "calendar"
   | "flow"
   | "treemap"
-  | "panel";
+  | "panel"
+  | "ribbon";
 
 export type GalleryMeta = {
   description: string;
@@ -510,7 +511,7 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
     description:
       "An Excel-style ribbon with Linear's restraint — contextual tabs for column, rows and chart, key tips, command search, folding groups and three densities.",
     tags: ["patterns", "toolbar", "ribbon", "ui"],
-    motif: "panel",
+    motif: "ribbon",
   },
   "advanced-filter": {
     description:

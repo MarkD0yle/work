@@ -268,6 +268,46 @@ function Panel() {
   );
 }
 
+/* Ribbon: tab strip with one contextual tab, grouped commands, sheet below. */
+function Ribbon() {
+  return (
+    // Shifted down so the section pill doesn't cover the tab strip.
+    <g fill="#fff" transform="translate(0 16)">
+      {/* tabs, the last one contextual (solid + underline) */}
+      {[28, 70, 112, 154].map((x) => (
+        <rect key={x} x={x} y={24} width={32} height={8} rx={2} opacity={0.45} />
+      ))}
+      <rect x={210} y={22} width={44} height={12} rx={2} opacity={0.95} />
+      <rect x={210} y={36} width={44} height={2} opacity={0.95} />
+      {/* ribbon body */}
+      <rect x={20} y={42} width={280} height={58} rx={4} opacity={0.18} />
+      {[
+        { x: 28, large: 2, small: 0 },
+        { x: 96, large: 0, small: 2 },
+        { x: 176, large: 1, small: 1 },
+        { x: 248, large: 1, small: 0 },
+      ].map((g, gi) => (
+        <g key={gi}>
+          {Array.from({ length: g.large }).map((_, i) => (
+            <rect key={`l${i}`} x={g.x + i * 30} y={50} width={22} height={26} rx={3} opacity={0.85} />
+          ))}
+          {Array.from({ length: g.small }).map((_, c) =>
+            [0, 1, 2].map((r) => (
+              <rect key={`s${c}${r}`} x={g.x + g.large * 30 + c * 36} y={50 + r * 10} width={30} height={6} rx={2} opacity={0.55} />
+            )),
+          )}
+          <rect x={g.x} y={88} width={30} height={4} rx={2} opacity={0.35} />
+          {gi < 3 && <rect x={[88, 168, 240][gi]} y={48} width={1.5} height={46} opacity={0.4} />}
+        </g>
+      ))}
+      {/* sheet rows */}
+      {[0, 1, 2].map((i) => (
+        <rect key={i} x={20} y={112 + i * 18} width={280} height={12} rx={2} opacity={i === 1 ? 0.6 : 0.25} />
+      ))}
+    </g>
+  );
+}
+
 function MotifShape({ motif, seed }: { motif: Motif; seed: number }) {
   switch (motif) {
     case "grid":
@@ -284,6 +324,8 @@ function MotifShape({ motif, seed }: { motif: Motif; seed: number }) {
       return <Flow />;
     case "treemap":
       return <Treemap />;
+    case "ribbon":
+      return <Ribbon />;
     case "panel":
     default:
       return <Panel />;
