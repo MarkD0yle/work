@@ -506,6 +506,12 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
     tags: ["patterns", "navigation", "sidebar", "fund-ops"],
     motif: "panel",
   },
+  "ribbon-patterns": {
+    description:
+      "An Excel-style ribbon with Linear's restraint — contextual tabs for column, rows and chart, key tips, command search, folding groups and three densities.",
+    tags: ["patterns", "toolbar", "ribbon", "ui"],
+    motif: "panel",
+  },
   "advanced-filter": {
     description:
       "AG Grid Enterprise's own Advanced Filter, restyled — expression bar in the toolbar, builder docked as a side panel, saved filters as filter models.",
