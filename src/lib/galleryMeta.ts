@@ -72,6 +72,12 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
   },
 
   // Operations
+  "data-processing-hub": {
+    description:
+      "Support console for daily FMR, MDM and MRD loads: status and failed counts by source, an AG Grid of records, plain-language failure details, and replay of a whole file or load with tracked progress.",
+    tags: ["monitoring", "data loads", "support", "ag-grid", "replay"],
+    motif: "grid",
+  },
   "ops-overview": {
     description:
       "Operational control tower rolling up pipelines and monitors into one situational view.",
@@ -269,6 +275,12 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
       "Primary-market ETF register with the creation flow behind it: upload wizard, reject-with-comments loop, delta review, effective-date activation.",
     tags: ["grid", "import", "review", "workflow"],
     motif: "grid",
+  },
+  "ete-fund-configuration": {
+    description:
+      "Fund Connect 2 workspace that configures an ETE fund around its hierarchy: Order Types first, Settlement Periods T+0 to T+5 inside each one, a docked editor instead of nested modals, and a review of errors, warnings and before/after changes with maker-checker approval.",
+    tags: ["configuration", "order types", "settlement", "review", "workflow", "forms"],
+    motif: "form",
   },
   "accordion-modal-forms": {
     description:
