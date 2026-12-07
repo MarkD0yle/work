@@ -17,7 +17,8 @@ export type Motif =
   | "calendar"
   | "flow"
   | "treemap"
-  | "panel";
+  | "panel"
+  | "ribbon";
 
 export type GalleryMeta = {
   description: string;
@@ -505,6 +506,12 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
       "Ten left sidebars for one fund services platform — grouped, rail, tree, fund scope, NAV cycle, work queue, search, terminal and role.",
     tags: ["patterns", "navigation", "sidebar", "fund-ops"],
     motif: "panel",
+  },
+  "ribbon-patterns": {
+    description:
+      "An Excel-style ribbon with Linear's restraint — contextual tabs for column, rows and chart, key tips, command search, folding groups and three densities.",
+    tags: ["patterns", "toolbar", "ribbon", "ui"],
+    motif: "ribbon",
   },
   "advanced-filter": {
     description:

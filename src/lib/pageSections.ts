@@ -155,6 +155,7 @@ const SLUG_SECTION: Record<string, string> = {
   "right-panel-patterns": "patterns",
   "left-sidebar-patterns": "patterns",
   "advanced-filter": "patterns",
+  "ribbon-patterns": "patterns",
   "ai-assistant": "patterns",
   "order-config-patterns": "patterns",
   "github-cheatsheet": "patterns",
