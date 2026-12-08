@@ -40,3 +40,6 @@ CLAUDE.md
 
 # Ledgerline keeps its own builder rules alongside its spec
 !/ledgerline/CLAUDE.md
+
+# Impeccable skill engine binary: downloaded per platform on first run, never tracked
+.claude/skills/impeccable/scripts/bin/
