@@ -20,6 +20,17 @@ export type Transaction = {
   principal: number;
 };
 
+export type Note = {
+  id: string;
+  /** Memo type, e.g. "Transaction – posting". */
+  type: string;
+  subject: string;
+  body: string;
+  author: string;
+  at: string;
+  edited?: boolean;
+};
+
 export type HistoryRow = {
   date: string;
   type: string;

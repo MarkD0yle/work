@@ -6,14 +6,14 @@ import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
 import { CircleCheck, Columns2, FilePlus2, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { TRANSACTIONS } from "./data";
+import { NOTES_SAMPLE, TRANSACTIONS } from "./data";
 import { QuickFind } from "./QuickFind";
 import { Ribbon, type RibbonMode } from "./Ribbon";
 import { contextLabel, RIBBON_CONTEXT_KEY } from "./ribbonData";
 import { Sidebar } from "./Sidebar";
 import { TabStrip } from "./TabStrip";
 import { muiTheme, TAB_MIME } from "./tokens";
-import type { Tab, Transaction, ViewKind } from "./types";
+import type { Note, Tab, Transaction, ViewKind } from "./types";
 import { Menu, type MenuItem } from "./ui";
 import { isSplitVisible, useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { DetailAnalysis } from "./views/DetailAnalysis";
@@ -21,7 +21,8 @@ import { PortfolioSetup } from "./views/PortfolioSetup";
 import { SecurityMaster } from "./views/SecurityMaster";
 import { StartView } from "./views/StartView";
 import { TransactionHistory } from "./views/TransactionHistory";
-import { TransactionsGrid } from "./views/TransactionsGrid";
+import type { NoteDraft } from "./views/NotesPanel";
+import { TransactionsGrid, type NotesApi } from "./views/TransactionsGrid";
 
 /* Opening workspace: the trade blotter plus three screens about one
  * security, shown as a tab group. */
@@ -55,6 +56,9 @@ export default function KeelShell() {
   const { state, dispatch, open, focusedId } = useWorkspace(INITIAL);
   const [rows, setRows] = useState<Transaction[]>(TRANSACTIONS);
   const [selection, setSelection] = useState<Record<string, Transaction[]>>({});
+  const [notes, setNotes] = useState<Record<number, Note[]>>(NOTES_SAMPLE);
+  /** Which transaction's notes are open, per grid tab. */
+  const [notesOpen, setNotesOpen] = useState<Record<string, number | null>>({});
   const [ribbonTab, setRibbonTab] = useState<string>(RIBBON_CONTEXT_KEY);
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [ribbonMode, setRibbonModeRaw] = useState<RibbonMode>(() => {
@@ -137,6 +141,26 @@ export default function KeelShell() {
     [notify],
   );
 
+  /* ── Notes ────────────────────────────────────────────────────────── */
+
+  const saveNote = useCallback((ta: number, d: NoteDraft) => {
+    setNotes((all) => {
+      const list = all[ta] ?? [];
+      const next = d.id
+        ? list.map((n) => (n.id === d.id ? { ...n, type: d.type, subject: d.subject, body: d.body, edited: true } : n))
+        : [...list, { id: `n-${Date.now()}`, type: d.type, subject: d.subject, body: d.body, author: "You", at: "Just now" }];
+      return { ...all, [ta]: next };
+    });
+  }, []);
+  const deleteNote = useCallback(
+    (ta: number, id: string) => {
+      const before = notes;
+      setNotes((all) => ({ ...all, [ta]: (all[ta] ?? []).filter((n) => n.id !== id) }));
+      notify("Note deleted", () => setNotes(before));
+    },
+    [notes, notify],
+  );
+
   /* ── Ribbon ───────────────────────────────────────────────────────── */
 
   const targetSec = focused?.secId ?? focusedSelection[0]?.secId;
@@ -147,6 +171,7 @@ export default function KeelShell() {
     if (id === "delete" || id === "pending-delete") return !focusedSelection.some((r) => r.status !== "Deleted");
     if (["pool", "reinvestment", "shares", "expense-budget", "expense-cap", "nav-init", "calc-nav"].includes(id)) return true; // mutual funds only
     if (focused?.kind === "portfolio" && ["copy-portfolio", "portfolio-bank", "bases-compare", "acct-treatment"].includes(id)) return true; // need a saved portfolio
+    if (id === "notes" && focused?.kind === "grid") return focusedSelection.length === 0;
     if (focused?.kind === "grid" && ["detail", "history", "view-smf", "cross-ref", "view-ta", "issuer"].includes(id)) return !targetSec;
     return false;
   };
@@ -173,6 +198,9 @@ export default function KeelShell() {
         return sec ? openFor("history", sec) : setFinding(true);
       case "view-smf":
         return sec ? openFor("smf", sec) : setFinding(true);
+      case "notes":
+        if (focused?.kind === "grid" && focusedSelection[0]) return setNotesOpen((o) => ({ ...o, [focused.id]: focusedSelection[0].ta }));
+        return notify("This command is not part of the prototype");
       case "quick-find":
         return setFinding(true);
       case "post":
@@ -235,6 +263,13 @@ export default function KeelShell() {
             onReverse={reverse}
             onDelete={remove}
             onNotify={notify}
+            notes={{
+              byTa: notes,
+              openTa: notesOpen[tab.id] ?? null,
+              open: (ta) => setNotesOpen((o) => ({ ...o, [tab.id]: ta })),
+              save: saveNote,
+              remove: deleteNote,
+            }}
           />
         );
       case "detail":
@@ -396,7 +431,7 @@ export default function KeelShell() {
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify,
+  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify, notes,
 }: {
   tab: Tab;
   rows: Transaction[];
@@ -406,6 +441,7 @@ function GridTab({
   onReverse: (r: Transaction[]) => void;
   onDelete: (r: Transaction[]) => void;
   onNotify: (msg: string) => void;
+  notes: NotesApi;
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
   const data = useMemo(() => rows, [rows]);
@@ -419,6 +455,7 @@ function GridTab({
       onReverse={onReverse}
       onDelete={onDelete}
       onNotify={onNotify}
+      notes={notes}
     />
   );
 }
