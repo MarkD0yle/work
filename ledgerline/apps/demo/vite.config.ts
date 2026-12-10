@@ -38,10 +38,32 @@ const noDiskPaths = (): Plugin => ({
   },
 });
 
+const base = process.env.LL_DEMO_BASE ?? '/ledgerline/';
+
+/**
+ * The database image is the largest download. Ask for it from the HTML, so it starts with the page
+ * instead of after the first script has run. boot.ts fetches the same URL and gets this response.
+ */
+const preloadImage = (): Plugin => ({
+  name: 'ledgerline-demo-preload-image',
+  transformIndexHtml: () => [
+    {
+      tag: 'link',
+      attrs: {
+        rel: 'preload',
+        as: 'fetch',
+        crossorigin: '',
+        href: `${base}ledgerline.sqlite.gz`,
+      },
+      injectTo: 'head-prepend',
+    },
+  ],
+});
+
 export default defineConfig({
-  base: process.env.LL_DEMO_BASE ?? '/ledgerline/',
+  base,
   define: { __LL_SEED_TODAY__: JSON.stringify(seedToday) },
-  plugins: [seedStub(), noDiskPaths(), react(), tailwindcss()],
+  plugins: [seedStub(), noDiskPaths(), preloadImage(), react(), tailwindcss()],
   resolve: {
     alias: [
       { find: /^better-sqlite3$/, replacement: shim('better-sqlite3.ts') },

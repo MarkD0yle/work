@@ -52,8 +52,10 @@ Response:
 | GET | `/entities/search?kind=&q=&scope=&includeInactive=&type=&currency=` | Entity Picker search → `EntitySearchResult[]` (at most 50). Exact identifier matches first, with `matchedOn`. Restricted records returned with `restricted: { reason }`. `scope=held` limits securities to held ones. `type` and `currency` are criteria; with either, `q` may be empty. Searchable kinds: portfolio, security, manager, report (others: 400) |
 | GET | `/entities/recent?kind=` | Last 10 used, most recent first |
 | POST | `/entities/recent` | `{ kind, id }` records a pick (204) |
-| POST | `/portfolios/query` · `/securities/query` | Grid queries |
-| GET | `/portfolios/:id` · `/securities/:id` | Detail |
+| POST | `/portfolios/query` | Grid query → `PortfolioRow`. Fields: `id`, `portfolioId`, `name`, `type`, `baseCurrency`, `manager`, `controller`, `status`, `holdings`, `openExceptions`, `currentPeriod`, `currentPeriodState`. Blotter scope applies; naming a portfolio outside it is a 403 with the reason |
+| GET | `/portfolios/:id` | `PortfolioDetail`: the row plus calendar, market value per currency (decimal totals, never summed across currencies) and the count of cash to resolve. 403 outside the scope, 404 unknown |
+| POST | `/securities/query` | Grid query → `SecurityRow`. Fields: `id`, `description`, `isin`, `cusip`, `sedol`, `ticker`, `assetClass`, `currency`, `issuer`, `market`, `status`, `held` (filter with `true`/`false`). Quick search matches an exact id, ISIN, CUSIP, SEDOL or ticker, or words of the description or issuer through the full-text index. A client sees only securities their portfolios hold |
+| GET | `/securities/:id` | `SecurityDetail`: the row plus the latest price and the positions in scope that hold it |
 
 ### Transactions
 | Method | Path | Purpose |
@@ -82,8 +84,8 @@ How a price is judged: no price fails the `missing` rule; a move over the `dayOv
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/comparisons` | `{ kind: "books", portfolioId }` → `Comparison`: investment book against accounting book per security, with units and a tolerance (built) |
-| POST | `/positions/query` | Grid query (not built) |
-| POST | `/cash/query` | Grid query (not built) |
+| POST | `/positions/query` | Grid query; see Client Home below (built) |
+| POST | `/cash/query` | Grid query → `CashRow`, newest value date first. Fields: `id`, `portfolioId`, `portfolio`, `bankAccount`, `type`, `amount`, `currency`, `valueDate`, `status`, `reference`. Blotter scope applies (built) |
 
 ### Exceptions
 | Method | Path | Purpose |

@@ -716,3 +716,83 @@ export interface Statement {
   /** Path, under the API base, to download the PDF. */
   url: string;
 }
+
+// ─────────────────────────────────────────────────────────────
+// Portfolios, securities and cash (added in Milestone 8)
+// ─────────────────────────────────────────────────────────────
+
+export type PortfolioType = 'generalAccount' | 'separateAccount' | 'fund';
+export type RecordStatus = 'active' | 'inactive';
+
+export interface PortfolioRow {
+  id: string;
+  name: string;
+  type: PortfolioType;
+  baseCurrency: string;
+  manager: string;
+  /** The user or team that controls the portfolio's close. */
+  controller: string;
+  status: RecordStatus;
+  /** Count of positions. Holdings are never summed into one value: they are in several currencies. */
+  holdings: number;
+  /** Exceptions not yet resolved, accepted or overridden. */
+  openExceptions: number;
+  /** The latest period that is not closed, or null when every period is closed. */
+  currentPeriod: { periodEnd: string; state: PeriodState } | null;
+}
+
+/** A portfolio's market value in one currency. A portfolio holds several, so there is one line per currency. */
+export interface CurrencyTotal {
+  currency: string;
+  marketValue: FinancialValue;
+  positions: number;
+}
+
+export interface PortfolioDetail extends PortfolioRow {
+  calendar: string;
+  marketValueByCurrency: CurrencyTotal[];
+  /** Cash that needs someone: unapplied receipts and outstanding wires. */
+  cashToResolve: number;
+}
+
+export interface SecurityRow {
+  id: string;
+  description: string;
+  /** isin always; cusip, sedol and ticker when the security has one. */
+  identifiers: { isin: string; cusip?: string; sedol?: string; ticker?: string };
+  assetClass: string;
+  currency: string;
+  issuer: string;
+  market: string;
+  status: RecordStatus;
+  /** Held in at least one portfolio. Prices are kept for held securities only. */
+  held: boolean;
+}
+
+export interface SecurityHolding {
+  portfolio: EntityRef;
+  quantity: FinancialValue;
+  marketValue: FinancialValue;
+  asOf: BusinessDate;
+}
+
+export interface SecurityDetail extends SecurityRow {
+  latestPrice: { price: FinancialValue; priceDate: BusinessDate; source: string } | null;
+  /** Positions in this security, limited to the blotter scope. */
+  holdings: SecurityHolding[];
+}
+
+export type CashType = 'receipt' | 'disbursement' | 'wire' | 'fee' | 'interest';
+export type CashStatus = 'applied' | 'unapplied' | 'outstanding';
+
+export interface CashRow {
+  id: string;
+  portfolio: EntityRef;
+  bankAccount: string;
+  type: CashType;
+  /** As recorded, without a sign: the type says which way the money moved. */
+  amount: FinancialValue;
+  valueDate: BusinessDate;
+  status: CashStatus;
+  reference: string;
+}

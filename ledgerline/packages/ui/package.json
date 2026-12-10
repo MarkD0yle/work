@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./grid": "./src/grid/index.ts",
+    "./grid/load-enterprise": "./src/grid/load-enterprise.ts",
     "./styles.css": "./src/styles.css"
   },
   "dependencies": {

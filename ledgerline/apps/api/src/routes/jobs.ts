@@ -54,9 +54,9 @@ const REPORTS: Record<string, { header: string[]; sql: string; dated: string | n
     dated: 'x.trade_date',
   },
   'R-cash-ledger': {
-    header: ['Cash activity', 'Portfolio', 'Date', 'Amount', 'Currency', 'Applied'],
-    sql: 'SELECT x.id, x.portfolio_id, x.date, x.amount, x.currency, x.applied FROM cash_activity x WHERE 1 = 1',
-    dated: 'x.date',
+    header: ['Cash activity', 'Portfolio', 'Value date', 'Type', 'Amount', 'Currency', 'Status'],
+    sql: 'SELECT x.id, x.portfolio_id, x.value_date, x.type, x.amount, x.currency, x.status FROM cash_activity x WHERE 1 = 1',
+    dated: 'x.value_date',
   },
   'R-exceptions': {
     header: ['Exception', 'Type', 'Severity', 'Status', 'Portfolio', 'Detected at'],

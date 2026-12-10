@@ -5,6 +5,11 @@
  */
 import type {
   AccountingPeriod,
+  CashRow,
+  PortfolioDetail,
+  PortfolioRow,
+  SecurityDetail,
+  SecurityRow,
   ApprovalRequest,
   CloseChecklist,
   CloseSignOff,
@@ -258,3 +263,13 @@ export const updateUserPermissions = (
 export const queryPositions = (query: GridQuery) =>
   post<GridResponse<PositionRow>>('/positions/query', query);
 export const fetchStatements = () => request<Statement[]>('/statements');
+
+// Portfolios, securities and cash (Milestone 8)
+export const queryPortfolios = (query: GridQuery) =>
+  post<GridResponse<PortfolioRow>>('/portfolios/query', query);
+export const fetchPortfolio = (id: string) =>
+  request<PortfolioDetail>(`/portfolios/${encodeURIComponent(id)}`);
+export const querySecurities = (query: GridQuery) =>
+  post<GridResponse<SecurityRow>>('/securities/query', query);
+export const fetchSecurity = (id: string) => request<SecurityDetail>(`/securities/${encodeURIComponent(id)}`);
+export const queryCash = (query: GridQuery) => post<GridResponse<CashRow>>('/cash/query', query);

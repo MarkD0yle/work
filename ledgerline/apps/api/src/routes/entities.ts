@@ -69,7 +69,7 @@ const portfolio = (raw: PortfolioRaw, user: User, matchedOn?: string): EntitySea
 });
 
 /** Turns free text into an FTS5 query: every word must match as a prefix. Punctuation never reaches the query language. */
-function ftsQuery(q: string): string | null {
+export function ftsQuery(q: string): string | null {
   const words = q.match(/[\p{L}\p{N}]+/gu) ?? [];
   return words.length ? words.map((w) => `"${w}"*`).join(' ') : null;
 }

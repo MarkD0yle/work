@@ -1,9 +1,16 @@
-// Order matters: Node globals first, then the in-page API, then the unchanged web app.
+// Order matters: Node globals first, then the API transport, then the unchanged web app.
+// The in-page API and the web app load at the same time: the app renders its own loading states
+// and its API calls wait until the database is open.
 import './polyfills';
 import { boot } from './boot';
+import { installEventSource, installFetch } from './transport';
+
+const ready = boot();
+ready.catch((error: unknown) => console.error(error));
+installFetch(ready);
+installEventSource(ready);
 
 try {
-  await boot();
   await import('../../web/src/main');
 } catch (error) {
   console.error(error);
