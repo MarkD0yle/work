@@ -1,6 +1,6 @@
 /* Keel — sample data. Every name, identifier and figure is made up. */
 
-import type { HistoryRow, Transaction } from "./types";
+import type { HistoryRow, Transaction, Note } from "./types";
 
 type Row = [
   number, string, Transaction["status"], string, string, string, string, string, string,
@@ -77,6 +77,17 @@ export const TRANSACTIONS: Transaction[] = RAW.map((r) => ({
 }));
 
 /** Transaction history for NGT-2027 in portfolio GLB-FI-A. Sums to 233,500 units. */
+/* Sample notes, keyed by transaction number. */
+export const NOTES_SAMPLE: Record<number, Note[]> = {
+  99323: [
+    { id: "n-1", type: "Transaction – posting", subject: "Memo to posting", body: "Held until the conversion ratio is confirmed with the agent. Do not post before the ratio is on file.", author: "Operations desk", at: "9 Dec 2026, 4:12 PM" },
+  ],
+  92251: [
+    { id: "n-2", type: "Settlement", subject: "Distribution notice", body: "Notice received. Cash expected on settlement date.", author: "Operations desk", at: "8 Dec 2026, 11:30 AM" },
+    { id: "n-3", type: "Transaction – general", subject: "", body: "Amount matches the partnership statement.", author: "Fund accounting", at: "9 Dec 2026, 9:05 AM" },
+  ],
+};
+
 export const HISTORY_SAMPLE: HistoryRow[] = [
   { date: "04/02/2024", type: "Exchange – disposal", units: -500, ta: 99321, portfolio: "GLB-FI-A", currency: "USD", managerGroup: "Core", period: "Open", lot: "" },
   { date: "02/05/2024", type: "Intercompany sale", units: -6_000, ta: 81987, portfolio: "GLB-FI-A", currency: "USD", managerGroup: "Core", period: "Open", lot: "" },

@@ -104,6 +104,19 @@ there restyles every grid. What was changed to match Linear's lists:
 - **Focus.** In split view the pane with the indigo top line has focus. The ribbon follows it.
 - Also: drag to reorder, pin, close others, tab search.
 
+## Notes
+
+Open from the ribbon (**Notes**, with a row selected), the row's ⋯ menu, or the note marker on a row.
+
+- **A side panel, not a tab.** The legacy screen replaced the grid with a list and an empty form.
+  Here the transaction stays in view, and clicking another row's marker switches the panel.
+- **Rows show a note count.** A new Notes column marks which transactions carry notes. It sorts.
+- **Notes read as a thread.** Memo type, subject, text, author and time are all visible without
+  selecting a line first.
+- **One composer** at the bottom adds a note or saves an edit. Ctrl / ⌘ Enter saves; Esc closes.
+- **Delete has Undo**, so there is no confirmation dialog.
+- In split view or a narrow window the panel floats over the grid instead of squeezing it.
+
 ## New portfolio
 
 Open it from **Home → Portfolios → New portfolio**. It opens as a tab with its own contextual ribbon tab.
@@ -128,7 +141,7 @@ Open it from **Home → Portfolios → New portfolio**. It opens as a tab with i
 | `Ribbon.tsx`, `ribbonData.ts` | Ribbon component and its content |
 | `Sidebar.tsx` | Views sidebar |
 | `QuickFind.tsx` | Search palette |
-| `views/` | Transactions grid, Detail Analysis, Security master, Transaction History, New portfolio, new-tab page |
+| `views/` | Transactions grid and its notes panel, Detail Analysis, Security master, Transaction History, New portfolio, new-tab page |
 | `tokens.ts`, `ui.tsx` | Tokens, MUI theme, Material React Table defaults, primitives |
 | `data.ts` | Sample data |
 

@@ -8,6 +8,8 @@
  *   actions are on the ribbon.
  * - The table owns everything about itself: refresh, export, print, columns,
  *   filters and saving the view. These used to be ribbon groups.
+ * - Notes open in a side panel beside the grid. A marker on the row shows
+ *   how many notes it has, so you can see which rows carry one.
  * - "Save view" only appears once the view differs from the saved one.
  * - Txn # and the checkbox column stay pinned while you scroll sideways.
  * - Double-click a row (or use its menu) to open Detail Analysis. Hold Shift
@@ -15,17 +17,27 @@
 
 import { ListItemIcon, MenuItem, Tooltip } from "@mui/material";
 import clsx from "clsx";
-import { ChevronRight, CircleCheck, Download, FileSearch, History, Printer, RefreshCw, ScanSearch, Trash2, Undo2, X } from "lucide-react";
+import { ChevronRight, CircleCheck, Download, FileSearch, History, Printer, RefreshCw, ScanSearch, StickyNote, Trash2, Undo2, X } from "lucide-react";
 import {
   MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
   useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
 } from "material-react-table";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import type { PostedStatus, Transaction, ViewKind } from "../types";
+import type { Note, PostedStatus, Transaction, ViewKind } from "../types";
+import { NotesPanel, type NoteDraft } from "./NotesPanel";
 import { fmt, fmtUnits, mrtDefaults } from "../tokens";
 import { Button, Segmented, StatusChip } from "../ui";
 
 type Filter = "all" | PostedStatus;
+
+export type NotesApi = {
+  byTa: Record<number, Note[]>;
+  /** Transaction whose notes are open in this grid, if any. */
+  openTa: number | null;
+  open: (ta: number | null) => void;
+  save: (ta: number, draft: NoteDraft) => void;
+  remove: (ta: number, id: string) => void;
+};
 
 export function TransactionsGrid({
   title,
@@ -36,6 +48,7 @@ export function TransactionsGrid({
   onReverse,
   onDelete,
   onNotify,
+  notes,
 }: {
   title: string;
   rows: Transaction[];
@@ -45,7 +58,10 @@ export function TransactionsGrid({
   onReverse: (rows: Transaction[]) => void;
   onDelete: (rows: Transaction[]) => void;
   onNotify: (msg: string) => void;
+  notes: NotesApi;
 }) {
+  const { byTa, open: openNotes } = notes;
+  const notesTxn = notes.openTa === null ? undefined : rows.find((r) => r.ta === notes.openTa);
   const [filter, setFilter] = useState<Filter>("all");
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
   const [refreshed, setRefreshed] = useState("8:53 AM");
@@ -57,7 +73,9 @@ export function TransactionsGrid({
     return c;
   }, [rows]);
 
-  const data = useMemo(() => (filter === "all" ? rows : rows.filter((r) => r.status === filter)), [rows, filter]);
+  // A new array when notes change, so the Notes column recounts (the table caches cell values per data set).
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const data = useMemo(() => (filter === "all" ? [...rows] : rows.filter((r) => r.status === filter)), [rows, filter, byTa]);
   const selected = useMemo(() => rows.filter((r) => rowSelection[String(r.ta)]), [rows, rowSelection]);
 
   useEffect(() => onSelectionChange(selected), [selected, onSelectionChange]);
@@ -73,6 +91,29 @@ export function TransactionsGrid({
         filterVariant: "multi-select",
         filterSelectOptions: ["Posted", "Not Posted", "Deleted"],
         Cell: ({ cell }) => <StatusChip status={cell.getValue<PostedStatus>()} />,
+      },
+      {
+        id: "notes",
+        header: "Notes",
+        size: 76,
+        accessorFn: (r) => byTa[r.ta]?.length ?? 0,
+        enableColumnFilter: false,
+        Cell: ({ cell, row }) => {
+          const n = cell.getValue<number>();
+          return n ? (
+            <button
+              type="button"
+              aria-label={`${n} note${n > 1 ? "s" : ""} on transaction ${row.original.ta}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                openNotes(row.original.ta);
+              }}
+              className="flex h-6 items-center gap-1 px-1 text-[12px] text-neutral-700 hover:bg-neutral-100 hover:text-[#5e6ad2]"
+            >
+              <StickyNote size={13} className="text-amber-500" /> {n}
+            </button>
+          ) : null;
+        },
       },
       { accessorKey: "portfolio", header: "Portfolio", size: 104 },
       { accessorKey: "toPortfolio", header: "To portfolio", size: 104, Cell: ({ cell }) => cell.getValue<string>() || <span className="text-neutral-300">—</span> },
@@ -100,7 +141,7 @@ export function TransactionsGrid({
       { accessorKey: "settleDate", header: "Settle date", size: 104 },
       ...numberCols,
     ],
-    [onOpen],
+    [onOpen, byTa, openNotes],
   );
 
   const table = useMaterialReactTable<Transaction>({
@@ -141,6 +182,9 @@ export function TransactionsGrid({
       </MenuItem>,
       <MenuItem key="s" dense onClick={() => (onOpen("smf", row.original.secId), closeMenu())}>
         <ListItemIcon><FileSearch size={15} /></ListItemIcon>Security master
+      </MenuItem>,
+      <MenuItem key="n" dense onClick={() => (openNotes(row.original.ta), closeMenu())}>
+        <ListItemIcon><StickyNote size={15} /></ListItemIcon>Notes
       </MenuItem>,
       <MenuItem key="p" dense disabled={row.original.status !== "Not Posted"} onClick={() => (onPost([row.original]), closeMenu())}>
         <ListItemIcon><CircleCheck size={15} /></ListItemIcon>Post
@@ -255,8 +299,19 @@ export function TransactionsGrid({
           </button>
         )}
       </header>
-      <div className="min-h-0 flex-1 [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
-        <MaterialReactTable table={table} />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="min-h-0 min-w-0 flex-1 [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
+          <MaterialReactTable table={table} />
+        </div>
+        {notesTxn && (
+          <NotesPanel
+            txn={notesTxn}
+            notes={byTa[notesTxn.ta] ?? []}
+            onSave={(d) => notes.save(notesTxn.ta, d)}
+            onDelete={(id) => notes.remove(notesTxn.ta, id)}
+            onClose={() => openNotes(null)}
+          />
+        )}
       </div>
 
       {/* Floating selection bar (Linear's pattern): actions appear where the
