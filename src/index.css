@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Keel workspace: accent and display face. The values per surface are set in
+ * src/components/keel/keel.css. */
+@theme {
+  --color-keel: #0a7d6c;
+  --color-keel-deep: #07665a;
+  --font-display: "Instrument Serif", ui-serif, Georgia, serif;
+}
+
 /* ------------------------------------------------------------------
  * HARD RULE: 0 radius on all shadcn components.
  * shadcn derives every rounded-sm/md/lg/xl token from --radius, so

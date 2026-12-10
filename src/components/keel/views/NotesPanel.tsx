@@ -64,7 +64,7 @@ export function NotesPanel({
         }
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
       }}
-      className="absolute inset-y-0 right-0 z-[45] flex w-[340px] max-w-full flex-col border-l border-neutral-200 bg-white shadow-xl shadow-neutral-900/10 @4xl:static @4xl:shrink-0 @4xl:shadow-none"
+      className="absolute inset-y-0 right-0 z-[45] flex w-[340px] max-w-full flex-col border-l border-neutral-200 bg-white shadow-xl shadow-black/10 @4xl:static @4xl:shrink-0 @4xl:shadow-none"
     >
       <header className="flex shrink-0 items-start gap-2 border-b border-neutral-100 px-4 py-3">
         <div className="min-w-0 flex-1">
@@ -92,7 +92,7 @@ export function NotesPanel({
         ) : (
           <ul className="space-y-3">
             {notes.map((n) => (
-              <li key={n.id} className={clsx("group border bg-white px-3 py-2.5", draft.id === n.id ? "border-[#5e6ad2]" : "border-neutral-200")}>
+              <li key={n.id} className={clsx("group border bg-white px-3 py-2.5", draft.id === n.id ? "border-keel" : "border-neutral-200")}>
                 <div className="flex items-center gap-2">
                   <span className="bg-neutral-100 px-1.5 py-0.5 text-[11px] font-medium text-neutral-700">{n.type}</span>
                   <span className="ml-auto flex opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
@@ -114,7 +114,7 @@ export function NotesPanel({
       </div>
 
       <div className="shrink-0 space-y-2 border-t border-neutral-200 bg-white px-4 py-3">
-        {editing && <p className="text-[11px] font-medium text-[#5e6ad2]">Editing a note</p>}
+        {editing && <p className="text-[11px] font-medium text-keel">Editing a note</p>}
         <div className="flex gap-2">
           <select aria-label="Memo type" value={draft.type} onChange={(e) => setDraft((d) => ({ ...d, type: e.target.value }))} className={clsx(inputCls, "!w-[150px] shrink-0")}>
             {MEMO_TYPES.map((t) => <option key={t}>{t}</option>)}

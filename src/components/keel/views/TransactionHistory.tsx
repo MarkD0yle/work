@@ -12,14 +12,15 @@ import clsx from "clsx";
 import { ChevronRight, ListFilter, Play } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from "material-react-table";
 import { useMemo, useState } from "react";
-import { HISTORY_SAMPLE, securityInfo } from "../data";
+import { historyFor, securityInfo } from "../data";
 import type { HistoryRow } from "../types";
 import { mrtDefaults } from "../tokens";
 import { Button, Segmented } from "../ui";
 
 type Row = HistoryRow & { after: number };
 
-export function TransactionHistory({ secId }: { secId: string }) {
+/** `bare` drops the title and filters, leaving the table (comparison view). */
+export function TransactionHistory({ secId, bare }: { secId: string; bare?: boolean }) {
   const sec = securityInfo(secId);
   const [range, setRange] = useState<"inception" | "custom">("inception");
   const [more, setMore] = useState(false);
@@ -27,10 +28,10 @@ export function TransactionHistory({ secId }: { secId: string }) {
 
   // Running position, oldest first.
   const data = useMemo<Row[]>(() => {
-    const asc = [...HISTORY_SAMPLE].reverse();
+    const asc = [...historyFor(secId)].reverse();
     const out = asc.reduce<Row[]>((acc, r) => [...acc, { ...r, after: (acc.at(-1)?.after ?? 0) + r.units }], []);
     return out.reverse();
-  }, []);
+  }, [secId]);
   const net = data.reduce((a, r) => a + r.units, 0);
 
   const columns = useMemo<MRT_ColumnDef<Row>[]>(
@@ -78,6 +79,7 @@ export function TransactionHistory({ secId }: { secId: string }) {
     groupedColumnMode: "remove",
     enablePagination: false,
     enableTopToolbar: false,
+    muiTableBodyRowProps: ({ row }) => ({ hover: true, sx: { height: 34 }, "data-ta": row.original.ta }),
     state: { grouping: aggregate ? ["type"] : [], expanded: true },
     renderBottomToolbar: () => (
       <div className="flex h-9 items-center gap-4 border-t border-neutral-100 bg-white px-3 text-[12px] text-neutral-500">
@@ -92,14 +94,14 @@ export function TransactionHistory({ secId }: { secId: string }) {
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
+      {!bare && <header className="flex group-data-paned/pane:hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
         <span className="text-neutral-500">Transaction history</span>
         <ChevronRight size={13} className="text-neutral-300" />
         <h2 className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</h2>
         <span className="truncate text-neutral-500">{sec.issuer} · Matures {sec.maturity}</span>
-      </header>
+      </header>}
 
-      <div className="shrink-0 border-b border-neutral-100 px-4 py-2">
+      {!bare && <div className="shrink-0 border-b border-neutral-100 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <Segmented size="sm" value={range} onChange={setRange} options={[{ value: "inception", label: "Since inception" }, { value: "custom", label: "Date range" }]} />
           {range === "custom" && (
@@ -117,7 +119,7 @@ export function TransactionHistory({ secId }: { secId: string }) {
             <ListFilter size={13} /> {more ? "Fewer filters" : "More filters"}
           </button>
           <label className="ml-auto flex items-center gap-2 text-[12px] text-neutral-700">
-            <input type="checkbox" checked={aggregate} onChange={(e) => setAggregate(e.target.checked)} className="accent-[#5e6ad2]" />
+            <input type="checkbox" checked={aggregate} onChange={(e) => setAggregate(e.target.checked)} className="accent-keel" />
             Aggregate by type
           </label>
           <Button size="sm" variant="primary" icon={<Play size={12} />}>Run</Button>
@@ -130,7 +132,7 @@ export function TransactionHistory({ secId }: { secId: string }) {
             <Chip label="Blotter" value="Any" />
           </div>
         )}
-      </div>
+      </div>}
 
       <div className="min-h-0 flex-1 [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
         <MaterialReactTable table={table} />

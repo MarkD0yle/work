@@ -17,7 +17,7 @@
 
 import { ListItemIcon, MenuItem, Tooltip } from "@mui/material";
 import clsx from "clsx";
-import { ChevronRight, CircleCheck, Download, FileSearch, History, Printer, RefreshCw, ScanSearch, StickyNote, Trash2, Undo2, X } from "lucide-react";
+import { ChevronRight, CircleCheck, ListChecks, Download, FileSearch, GitCompareArrows, History, Printer, RefreshCw, ScanSearch, StickyNote, Trash2, Undo2, X } from "lucide-react";
 import {
   MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
   useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
@@ -25,10 +25,11 @@ import {
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Note, PostedStatus, Transaction, ViewKind } from "../types";
 import { NotesPanel, type NoteDraft } from "./NotesPanel";
-import { fmt, fmtUnits, mrtDefaults } from "../tokens";
-import { Button, Segmented, StatusChip } from "../ui";
+import { closeState, compact, fmtUnits, mrtDefaults } from "../tokens";
+import { Skyline } from "../CloseLine";
+import { Button, Kbd, Num, Segmented, StatusChip } from "../ui";
 
-type Filter = "all" | PostedStatus;
+export type Filter = "all" | PostedStatus;
 
 export type NotesApi = {
   byTa: Record<number, Note[]>;
@@ -37,6 +38,14 @@ export type NotesApi = {
   open: (ta: number | null) => void;
   save: (ta: number, draft: NoteDraft) => void;
   remove: (ta: number, id: string) => void;
+};
+
+/** Side panel layout: a click on a row shows that row in the panel. */
+export type GridPreview = {
+  isCurrent: (row: Transaction) => boolean;
+  onRow: (row: Transaction) => void;
+  /** Rows as listed, after sorting and filters, so the panel can step through them. */
+  onListed: (rows: Transaction[]) => void;
 };
 
 export function TransactionsGrid({
@@ -49,6 +58,9 @@ export function TransactionsGrid({
   onDelete,
   onNotify,
   notes,
+  preview,
+  onCompare,
+  status,
 }: {
   title: string;
   rows: Transaction[];
@@ -59,10 +71,17 @@ export function TransactionsGrid({
   onDelete: (rows: Transaction[]) => void;
   onNotify: (msg: string) => void;
   notes: NotesApi;
+  preview?: GridPreview;
+  /** Compare the securities on the ticked rows. Workbook layout only. */
+  onCompare?: (secIds: string[]) => void;
+  /** Status filter shared with the other tables in a layout. */
+  status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
   const { byTa, open: openNotes } = notes;
   const notesTxn = notes.openTa === null ? undefined : rows.find((r) => r.ta === notes.openTa);
-  const [filter, setFilter] = useState<Filter>("all");
+  const [ownFilter, setOwnFilter] = useState<Filter>("all");
+  const filter = status?.value ?? ownFilter;
+  const setFilter = status?.onChange ?? setOwnFilter;
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
   const [refreshed, setRefreshed] = useState("8:53 AM");
   const [savedSig, setSavedSig] = useState(DEFAULT_SIG);
@@ -78,7 +97,34 @@ export function TransactionsGrid({
   const data = useMemo(() => (filter === "all" ? [...rows] : rows.filter((r) => r.status === filter)), [rows, filter, byTa]);
   const selected = useMemo(() => rows.filter((r) => rowSelection[String(r.ta)]), [rows, rowSelection]);
 
+  const close = useMemo(() => closeState(rows), [rows]);
+  const cash = useMemo(() => rows.reduce((a, r) => (r.status === "Deleted" ? a : a + r.settleCash), 0), [rows]);
+  const allWaitingPicked = close.waiting.length > 0 && close.waiting.every((r) => rowSelection[String(r.ta)]);
+
+  /* Posting finishes the job the selection was for, so let go of it. If that
+   * empties the "Not posted" list, go back to everything. */
+  const postSelected = () => {
+    const left = close.waiting.filter((r) => !rowSelection[String(r.ta)]).length;
+    onPost(selected);
+    setRowSelection({});
+    if (!left && filter === "Not Posted") setFilter("all");
+  };
+
+  const selectedSecs = useMemo(() => [...new Set(selected.map((r) => r.secId))], [selected]);
+
   useEffect(() => onSelectionChange(selected), [selected, onSelectionChange]);
+
+  /* Esc clears the selection, unless a menu, dialog or field has the key. */
+  const anySelected = selected.length > 0;
+  useEffect(() => {
+    if (!anySelected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as HTMLElement).closest("input, textarea, select, [role=menu], [role=dialog]")) return;
+      setRowSelection({});
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [anySelected]);
 
   const columns = useMemo<MRT_ColumnDef<Transaction>[]>(
     () => [
@@ -108,7 +154,7 @@ export function TransactionsGrid({
                 e.stopPropagation();
                 openNotes(row.original.ta);
               }}
-              className="flex h-6 items-center gap-1 px-1 text-[12px] text-neutral-700 hover:bg-neutral-100 hover:text-[#5e6ad2]"
+              className="flex h-6 items-center gap-1 px-1 text-[12px] text-neutral-700 hover:bg-neutral-100 hover:text-keel"
             >
               <StickyNote size={13} className="text-amber-500" /> {n}
             </button>
@@ -124,7 +170,7 @@ export function TransactionsGrid({
         Cell: ({ cell, row }) => (
           <button
             type="button"
-            className="font-mono text-[12px] text-neutral-800 underline decoration-neutral-300 underline-offset-2 hover:decoration-[#5e6ad2] hover:text-[#5e6ad2]"
+            className="font-mono text-[12px] text-neutral-800 underline decoration-neutral-300 underline-offset-2 hover:decoration-keel hover:text-keel"
             onClick={(e) => {
               e.stopPropagation();
               onOpen("detail", row.original.secId, { inSplit: e.shiftKey });
@@ -166,11 +212,18 @@ export function TransactionsGrid({
     },
     muiTableBodyRowProps: ({ row }) => ({
       hover: true,
-      onDoubleClick: (e) => onOpen("detail", row.original.secId, { inSplit: e.shiftKey }),
+      onClick: (e) => {
+        if (!preview || (e.target as HTMLElement).closest("button, input, a")) return;
+        preview.onRow(row.original);
+      },
+      onDoubleClick: (e) => !preview && onOpen("detail", row.original.secId, { inSplit: e.shiftKey }),
+      "data-sec": row.original.secId,
+      "data-ta": row.original.ta,
       sx: {
-        cursor: "default",
+        cursor: preview ? "pointer" : "default",
         height: 34,
-        ...(row.original.status === "Deleted" && { "& td": { color: "#a3a3a3" } }),
+        ...(preview?.isCurrent(row.original) && { "& td": { backgroundColor: "var(--color-neutral-200) !important" } }),
+        ...(row.original.status === "Deleted" && { "& td": { color: "var(--color-neutral-400)" } }),
       },
     }),
     renderRowActionMenuItems: ({ row, closeMenu }) => [
@@ -222,6 +275,8 @@ export function TransactionsGrid({
               <span className="mx-1.5 h-5 w-px bg-neutral-200" />
             </>
           )}
+          {/* A pane in a layout is short on width: keep only what shapes the list. */}
+          <div className="contents group-data-paned/pane:@max-5xl:hidden">
           <ToolButton
             label="Refresh"
             onClick={() => {
@@ -244,9 +299,10 @@ export function TransactionsGrid({
             <Printer size={16} strokeWidth={1.7} />
           </ToolButton>
           <span className="mx-1.5 h-5 w-px bg-neutral-200" />
+          </div>
           <MRT_ToggleFiltersButton table={table} />
           <MRT_ShowHideColumnsButton table={table} />
-          <MRT_ToggleFullScreenButton table={table} />
+          <span className="contents group-data-paned/pane:hidden"><MRT_ToggleFullScreenButton table={table} /></span>
         </div>
       );
     },
@@ -272,35 +328,66 @@ export function TransactionsGrid({
         </span>
         {selected.length > 0 && (
           <span>
-            Selected cash <span className="font-medium text-neutral-800 tabular-nums">{fmt(selected.reduce((a, r) => a + r.settleCash, 0))}</span>
+            Selected cash <Num v={selected.reduce((a, r) => a + r.settleCash, 0)} className="font-medium text-neutral-800" />
           </span>
         )}
-        <span className="ml-auto min-w-0 truncate">Double-click a row to open Detail Analysis · ⇧ opens it in split view</span>
+        <span className="ml-auto min-w-0 truncate">{preview ? "Click a row to see its security" : "Double-click a row to open Detail Analysis · ⇧ opens it in split view"}</span>
       </div>
     ),
   });
 
+  useEffect(() => preview?.onListed(table.getRowModel().rows.map((r) => r.original)));
+
   return (
     <div className="@container relative flex h-full min-h-0 flex-col bg-white">
-      {/* Breadcrumb header, as in Linear's view header. */}
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
-        <span className="text-neutral-500">Daily close</span>
-        <ChevronRight size={13} className="text-neutral-300" />
-        <h2 className="truncate font-medium text-neutral-900">{title}</h2>
-        <span className="ml-2 hidden text-[12px] text-neutral-400 @2xl:inline">Refreshed {refreshed}</span>
-        {counts["Not Posted"] > 0 && filter !== "Not Posted" && (
-          <button
-            type="button"
-            onClick={() => setFilter("Not Posted")}
-            className="ml-auto flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium whitespace-nowrap text-neutral-700 hover:bg-neutral-100"
-          >
-            <StatusChip status="Not Posted" iconOnly />
-            {counts["Not Posted"]} waiting to post
-          </button>
-        )}
+      {/* View header: where you are, and how far the close has got. */}
+      <header className="flex group-data-paned/pane:hidden shrink-0 items-stretch border-b border-neutral-200">
+        <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1 py-3 pr-6 pl-4">
+          <p className="k-eyebrow flex items-center gap-1.5">
+            Daily close <ChevronRight size={10} /> Refreshed {refreshed}
+          </p>
+          <h2 className="truncate font-display text-[26px] leading-none text-neutral-950">{title}</h2>
+        </div>
+
+        <div className="hidden min-w-0 flex-1 items-center gap-5 border-l border-neutral-200 px-5 @3xl:flex">
+          <div className="shrink-0">
+            <p className="k-eyebrow">{close.done ? "Books closed" : "Posted"}</p>
+            <p className="mt-1 flex items-baseline gap-1 leading-none">
+              <span className={clsx("font-display text-[26px]", close.done ? "text-keel" : "text-neutral-950")}>{close.posted}</span>
+              <span className="k-num text-[12px] text-neutral-500">/ {close.total}</span>
+            </p>
+          </div>
+          <div className="relative min-w-0 flex-1 overflow-hidden">
+            <Skyline rows={rows} picked={rowSelection} onPick={(r) => setRowSelection((s) => ({ ...s, [String(r.ta)]: !s[String(r.ta)] }))} />
+            <span className="block h-px bg-neutral-300" />
+            {close.done && <span key="sweep" className="k-sweep pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-keel/25 to-transparent" />}
+          </div>
+        </div>
+
+        <Figure label="Waiting value" tone={close.waiting.length ? "warn" : undefined} value={compact(close.waitingValue)} sub={`${close.waiting.length} to post`} className="hidden @5xl:flex" />
+        <Figure label="Settlement cash" value={compact(cash)} sub="USD, net of deleted" className="hidden @6xl:flex" />
+
+        <div className="flex shrink-0 items-center border-l border-neutral-200 px-4">
+          {close.waiting.length > 0 ? (
+            <Button
+              variant={allWaitingPicked ? "secondary" : "primary"}
+              icon={<ListChecks size={14} />}
+              onClick={() => {
+                setFilter("Not Posted");
+                setRowSelection(allWaitingPicked ? {} : Object.fromEntries(close.waiting.map((r) => [String(r.ta), true])));
+              }}
+            >
+              {allWaitingPicked ? "Clear selection" : `Review ${close.waiting.length} waiting`}
+            </Button>
+          ) : (
+            <span className="flex items-center gap-1.5 text-[13px] font-medium text-keel">
+              <CircleCheck size={15} /> Nothing waiting
+            </span>
+          )}
+        </div>
       </header>
       <div className="relative flex min-h-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1 [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
+        <div className="min-h-0 min-w-0 flex-1 group-data-paned/pane:@max-5xl:[&_.MuiTextField-root]:!w-[132px] [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
           <MaterialReactTable table={table} />
         </div>
         {notesTxn && (
@@ -317,27 +404,56 @@ export function TransactionsGrid({
       {/* Floating selection bar (Linear's pattern): actions appear where the
           eye already is, and only while rows are selected. */}
       {selected.length > 0 && (
-        <div
-          role="toolbar"
-          aria-label="Actions for selected rows"
-          className="absolute bottom-12 left-1/2 z-40 flex h-11 -translate-x-1/2 items-center gap-1.5 border border-neutral-200 bg-white pr-1.5 pl-3 whitespace-nowrap shadow-lg shadow-neutral-900/10"
-        >
-          <span className="text-[13px] font-medium text-neutral-900">{selected.length} selected</span>
-          <button type="button" aria-label="Clear selection" onClick={() => setRowSelection({})} className="flex h-6 w-6 items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800">
-            <X size={13} />
-          </button>
-          <span className="mx-1 h-5 w-px bg-neutral-200" />
-          <Button size="sm" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={() => onPost(selected)}>
-            Post {selected.filter((r) => r.status === "Not Posted").length || ""}
-          </Button>
-          <Button size="sm" variant="ghost" icon={<Undo2 size={14} />} disabled={!selected.some((r) => r.status === "Posted")} onClick={() => onReverse(selected)}>
-            Reverse
-          </Button>
-          <Button size="sm" variant="ghost" className="text-rose-700" icon={<Trash2 size={14} />} disabled={selected.every((r) => r.status === "Deleted")} onClick={() => onDelete(selected)}>
-            Delete
-          </Button>
+        <div className="pointer-events-none absolute inset-x-0 bottom-14 z-40 flex justify-center">
+          <div
+            role="toolbar"
+            aria-label="Actions for selected rows"
+            className="keel-ink k-rise pointer-events-auto flex h-12 items-center gap-1.5 border border-neutral-200 bg-white pr-1.5 pl-1.5 whitespace-nowrap text-neutral-900 shadow-2xl shadow-black/40"
+          >
+            <span className="flex h-9 items-center gap-2 bg-neutral-100 pr-1 pl-3 text-[13px] font-medium">
+              <span className="k-num text-keel">{selected.length}</span> selected
+              <span className="k-num hidden text-[12px] font-normal text-neutral-500 @2xl:inline">{compact(selected.reduce((a, r) => a + r.principal, 0))}</span>
+              <button type="button" aria-label="Clear selection" onClick={() => setRowSelection({})} className="flex h-7 w-7 items-center justify-center text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900">
+                <X size={13} />
+              </button>
+            </span>
+            <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={postSelected}>
+              Post {selected.filter((r) => r.status === "Not Posted").length || ""}
+            </Button>
+            {onCompare && selectedSecs.length >= 2 && (
+              <Button
+                variant="ghost"
+                icon={<GitCompareArrows size={14} />}
+                disabled={selectedSecs.length > 4}
+                title={selectedSecs.length > 4 ? "Compare up to four securities" : undefined}
+                onClick={() => onCompare(selectedSecs)}
+              >
+                Compare {selectedSecs.length}
+              </Button>
+            )}
+            <Button variant="ghost" icon={<Undo2 size={14} />} disabled={!selected.some((r) => r.status === "Posted")} onClick={() => onReverse(selected)}>
+              Reverse
+            </Button>
+            <Button variant="ghost" className="text-rose-700" icon={<Trash2 size={14} />} disabled={selected.every((r) => r.status === "Deleted")} onClick={() => onDelete(selected)}>
+              Delete
+            </Button>
+            <span className="mx-1 hidden items-center gap-1 text-[11px] text-neutral-500 @3xl:flex">
+              <Kbd>Esc</Kbd> clears
+            </span>
+          </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/* A headline figure in the view header. */
+function Figure({ label, value, sub, tone, className }: { label: string; value: string; sub: string; tone?: "warn"; className?: string }) {
+  return (
+    <div className={clsx("shrink-0 flex-col justify-center border-l border-neutral-200 px-5", className)}>
+      <p className="k-eyebrow">{label}</p>
+      <p className={clsx("k-num mt-1 text-[17px] leading-none font-medium", tone === "warn" ? "text-amber-700" : "text-neutral-950")}>{value}</p>
+      <p className="mt-1 text-[11px] text-neutral-500">{sub}</p>
     </div>
   );
 }
@@ -347,7 +463,7 @@ export function TransactionsGrid({
 function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <Tooltip title={label}>
-      <button type="button" aria-label={label} onClick={onClick} className="flex h-8 w-8 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5e6ad2]">
+      <button type="button" aria-label={label} onClick={onClick} className="flex h-8 w-8 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-keel">
         {children}
       </button>
     </Tooltip>
@@ -385,7 +501,7 @@ const numCol = (accessorKey: "units" | "settleCash" | "fxRate" | "principal", he
   muiTableBodyCellProps: { align: "right" },
   Cell: ({ cell }) => {
     const v = cell.getValue<number>();
-    return <span className={clsx(v === 0 && "text-neutral-400")}>{dp < 0 ? fmtUnits(v) : fmt(v, dp)}</span>;
+    return dp < 0 ? <span className={clsx("k-num text-[12px]", v === 0 && "text-neutral-400")}>{fmtUnits(v)}</span> : <Num v={v} dp={dp} className="text-[12px]" />;
   },
 });
 

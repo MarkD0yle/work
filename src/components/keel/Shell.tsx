@@ -1,42 +1,57 @@
 /* Keel — app shell: sidebar, ribbon, tab strip and the workspace
- * (single view or split view).
+ * (one screen or a layout of several).
  * Design notes: ./README.md */
 
 import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
-import { CircleCheck, Columns2, FilePlus2, FolderOpen } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { NOTES_SAMPLE, TRANSACTIONS } from "./data";
+import { CircleCheck, FilePlus2, FolderOpen } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react";
+import { inView, NOTES_SAMPLE, TRANSACTIONS } from "./data";
 import { QuickFind } from "./QuickFind";
 import { Ribbon, type RibbonMode } from "./Ribbon";
 import { contextLabel, RIBBON_CONTEXT_KEY } from "./ribbonData";
 import { Sidebar } from "./Sidebar";
 import { TabStrip } from "./TabStrip";
-import { muiTheme, TAB_MIME } from "./tokens";
+import { NavSwitch } from "./NavSwitch";
+import { initialNavMode, NAV_MODE_KEY, type NavMode } from "./navMode";
+import { CompareView, type Comparison } from "./Compare";
+import type { PanelKind } from "./screens";
+import { SidePanel, type Peek } from "./SidePanel";
+import { SectionSlotContext } from "./sectionSlot";
+import { FAVOURITE_PINS, SPACES, spaceStart, type Space } from "./spaceData";
+import { PinnedList, SpaceDots, SpaceSwitcher } from "./Spaces";
+import { SheetBar, WorkbookBar } from "./Workbook";
+import { geometry, leaves, loadSync, paneStyle, storeSync, type PaneSpec, type Sync } from "./layout";
+import { DropTargets, EmptyPane, PaneDivider, PaneHeader } from "./Panes";
+import "./keel.css";
+import { initialTheme, surfaces, THEME_KEY, type ThemeMode } from "./theme";
+import { makeMuiTheme, setTableMode } from "./tokens";
 import type { Note, Tab, Transaction, ViewKind } from "./types";
 import { Menu, type MenuItem } from "./ui";
-import { isSplitVisible, useWorkspace, type WorkspaceState } from "./useWorkspace";
+import { isLayoutVisible, keyOf, useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { DetailAnalysis } from "./views/DetailAnalysis";
 import { PortfolioSetup } from "./views/PortfolioSetup";
 import { SecurityMaster } from "./views/SecurityMaster";
 import { StartView } from "./views/StartView";
 import { TransactionHistory } from "./views/TransactionHistory";
 import type { NoteDraft } from "./views/NotesPanel";
-import { TransactionsGrid, type NotesApi } from "./views/TransactionsGrid";
+import { TransactionsGrid, type Filter, type GridPreview, type NotesApi } from "./views/TransactionsGrid";
 
 /* Opening workspace: the trade blotter plus three screens about one
  * security, shown as a tab group. */
 const INITIAL: WorkspaceState = {
   tabs: [
+    { id: "t-today", kind: "start", title: "Today", grid: "today" },
     { id: "t-grid", kind: "grid", title: "Trade blotter", grid: "Trade blotter" },
     { id: "t-hist", kind: "history", title: "Transaction History", secId: "NGT-2027", groupId: "g-sec" },
     { id: "t-detail", kind: "detail", title: "Detail Analysis", secId: "NGT-2027", groupId: "g-sec" },
     { id: "t-smf", kind: "smf", title: "Security Master", secId: "NGT-2027", groupId: "g-sec" },
   ],
   groups: [{ id: "g-sec", name: "NGT-2027", color: "blue", collapsed: false }],
-  activeId: "t-grid",
-  split: null,
-  mru: ["t-grid", "t-detail", "t-hist", "t-smf"],
+  activeId: "t-today",
+  layout: null,
+  mru: ["t-today", "t-grid", "t-detail", "t-hist", "t-smf"],
+  closed: [],
 };
 
 const TITLES: Record<ViewKind, string> = {
@@ -53,7 +68,7 @@ const RIBBON_MODE_KEY = "keel.ribbon";
 type Toast = { msg: string; undo?: () => void } | null;
 
 export default function KeelShell() {
-  const { state, dispatch, open, focusedId } = useWorkspace(INITIAL);
+  const { state, dispatch, open: openTab, focusedId: focusedTabId } = useWorkspace(INITIAL);
   const [rows, setRows] = useState<Transaction[]>(TRANSACTIONS);
   const [selection, setSelection] = useState<Record<string, Transaction[]>>({});
   const [notes, setNotes] = useState<Record<number, Note[]>>(NOTES_SAMPLE);
@@ -69,16 +84,101 @@ export default function KeelShell() {
     setRibbonModeRaw(m);
     localStorage.setItem(RIBBON_MODE_KEY, m);
   };
+  const [navMode, setNavModeRaw] = useState<NavMode>(initialNavMode);
+  const [theme, setThemeRaw] = useState<ThemeMode>(initialTheme);
+  const setTheme = (t: ThemeMode) => {
+    setThemeRaw(t);
+    localStorage.setItem(THEME_KEY, t);
+  };
+  const surface = surfaces(theme);
+  const dark = theme === "night";
+  setTableMode(dark);
+  const muiTheme = useMemo(() => makeMuiTheme(dark), [dark]);
+  /* Menus and dialogs are drawn on the page body, outside the shell, so the
+   * body carries the work panel's surface while Keel is on screen. */
+  useEffect(() => {
+    const cls = ["keel", surface.work];
+    document.body.classList.add(...cls);
+    return () => document.body.classList.remove(...cls);
+  }, [surface.work]);
+  /* In a vertical list a tab opening mid-list pushes the rest down, so new tabs go to the bottom. */
+  const atEnd = navMode === "vertical" || navMode === "spaces";
+  const open = useCallback((spec: Parameters<typeof openTab>[0]) => openTab({ ...spec, atEnd }), [openTab, atEnd]);
+
+  /* Side panel layout: one security beside the grid. */
+  const [peek, setPeek] = useState<Peek | null>(null);
+  const [peekFocused, setPeekFocused] = useState(true);
+  const [peekExpanded, setPeekExpanded] = useState(false);
+  const [peekRatio, setPeekRatio] = useState(0.58);
+  const [recent, setRecent] = useState<string[]>([]);
+  const listed = useRef<Record<string, Transaction[]>>({});
+  const showPeek = useCallback((p: Peek) => {
+    setPeek(p);
+    setPeekFocused(true);
+    setRecent((r) => [p.secId, ...r.filter((s) => s !== p.secId)].slice(0, 8));
+  }, []);
+  const onListed = useCallback((tabId: string, r: Transaction[]) => {
+    listed.current[tabId] = r;
+  }, []);
+  /* Workbook layout: securities being compared, in place of the normal view. */
+  const [compare, setCompare] = useState<Comparison | null>(null);
+  const startCompare = useCallback((secIds: string[]) => setCompare({ secIds, kind: "detail" }), []);
+
+  /** Leave the side panel or the comparison and go back to the normal view. */
+  const closePeek = useCallback(() => {
+    setCompare(null);
+    setPeek(null);
+    setPeekExpanded(false);
+  }, []);
+
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [toggles, setToggles] = useState<Record<string, boolean>>({ impairment: true, analysisInfo: true, unrealized: true });
   const [finding, setFinding] = useState(false);
-  const [dragging, setDragging] = useState(false);
+  /** What is being dragged, if anything. */
+  const [dragging, setDraggingNow] = useState<"tab" | "group" | null>(null);
+  // Browsers cancel a drag if something covers its source as it starts, so wait a beat.
+  const setDragging = useCallback((d: "tab" | "group" | null) => void window.setTimeout(() => setDraggingNow(d), 0), []);
+  const [sync, setSyncRaw] = useState<Sync>(loadSync);
+  const setSync = (v: Sync) => {
+    setSyncRaw(v);
+    storeSync(v);
+  };
+  /** Status filter for every table, while they are kept in step. */
+  const [sharedStatus, setSharedStatus] = useState<Filter>("all");
   const [toast, setToast] = useState<Toast>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
-  const splitVisible = isSplitVisible(state);
-  const focused = state.tabs.find((t) => t.id === focusedId);
+  const inPanelMode = navMode === "panel";
+  const inWorkbook = navMode === "workbook";
+  const inSpaces = navMode === "spaces";
+  /** Tabs are listed in the sidebar, not in a strip. */
+  const inVertical = navMode === "vertical" || inSpaces;
+  /** Vertical tabs: places in the sidebar for screens' section lists, by tab. */
+  const [slots, setSlots] = useState<Record<string, HTMLElement>>({});
+  const onSlot = useCallback((tabId: string, el: HTMLElement | null) => {
+    setSlots((s) => {
+      if ((s[tabId] ?? null) === el) return s;
+      const next = { ...s };
+      if (el) next[tabId] = el;
+      else delete next[tabId];
+      return next;
+    });
+  }, []);
+  const layout = !inPanelMode && !compare && isLayoutVisible(state) ? state.layout : null;
+  const geo = layout && geometry(layout);
+  const tabById = (id: string | null) => state.tabs.find((t) => t.id === id);
+  /** Panes that change when you click a row. */
+  const linkedTabs = layout && sync.security ? leaves(layout.root).flatMap((p) => (!p.unlinked && tabById(p.tabId)?.secId ? [tabById(p.tabId)!] : [])) : [];
+  /** Panel layout: the screen behind the panel is the last one that is not about a security. */
+  const baseTab = state.mru.map((id) => state.tabs.find((t) => t.id === id)).find((t) => t && !t.secId);
+  const peekTab: Tab | undefined = peek ? { id: "peek", kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind] } : undefined;
+  const focused: Tab | undefined = compare
+    ? { id: "compare", kind: compare.kind, secId: compare.secIds[0], title: "Compare" }
+    : inPanelMode
+    ? ((peekFocused || peekExpanded ? peekTab : undefined) ?? baseTab)
+    : state.tabs.find((t) => t.id === focusedTabId);
+  const focusedId = focused?.id ?? null;
   const focusedSelection = (focused && selection[focused.id]) ?? [];
 
   /* The contextual ribbon tab opens when a different screen gets focus
@@ -109,15 +209,68 @@ export default function KeelShell() {
   }, []);
 
   const openFor = useCallback(
-    (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) =>
-      open({ kind, secId, title: TITLES[kind], groupBySecurity: true, inSplit: opts?.inSplit }),
-    [open],
+    (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) => {
+      if (inPanelMode) return showPeek({ kind: kind as PanelKind, secId, ta: null });
+      // Asking for another screen of a compared security keeps the comparison.
+      if (compare?.secIds.includes(secId)) return setCompare({ ...compare, kind: kind as PanelKind });
+      setCompare(null);
+      // A linked pane of that kind changes security, rather than a new tab opening.
+      if (!opts?.inSplit && linkedTabs.some((t) => t.kind === kind)) return dispatch({ type: "retarget", secId, focusKind: kind });
+      open({ kind, secId, title: TITLES[kind], groupBySecurity: true, inSplit: opts?.inSplit });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [open, inPanelMode, showPeek, compare, state, sync.security],
   );
+  const setNavMode = (m: NavMode) => {
+    // Carry the security on screen over to the new layout.
+    const active = state.tabs.find((t) => t.id === state.activeId);
+    if (m === "panel" && !inPanelMode && active?.secId) showPeek({ kind: active.kind as PanelKind, secId: active.secId, ta: null });
+    if (m !== "panel" && inPanelMode) {
+      if (peek) open({ kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind], groupBySecurity: true });
+      else if (baseTab) dispatch({ type: "activate", id: baseTab.id });
+      closePeek();
+    }
+    setCompare(null);
+    setNavModeRaw(m);
+    localStorage.setItem(NAV_MODE_KEY, m);
+  };
+
+  /* Next or previous security in the list, skipping rows about the same one. */
+  const stepPeek = (by: 1 | -1) => {
+    const list = (baseTab && listed.current[baseTab.id]) ?? [];
+    if (!peek || !list.length) return;
+    let i = list.findIndex((r) => (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta));
+    if (i < 0) i = by === 1 ? -1 : list.length;
+    do i += by;
+    while (list[i] && list[i].secId === peek.secId);
+    if (list[i]) showPeek({ secId: list[i].secId, kind: peek.kind, ta: list[i].ta });
+  };
+  useEffect(() => {
+    if (!inPanelMode || !peek || finding || menu) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // Leave keys alone while typing, or while a menu or dialog is open.
+      if ((e.target as HTMLElement).closest("input, textarea, select, [role=menu], [role=dialog]")) return;
+      if (e.key === "Escape") closePeek();
+      if (e.key === "j") stepPeek(1);
+      if (e.key === "k") stepPeek(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
   const openGrid = useCallback(
-    (name: string, opts?: { inSplit?: boolean }) => open({ kind: "grid", grid: name, title: name, inSplit: opts?.inSplit }),
-    [open],
+    (name: string, opts?: { inSplit?: boolean }) => {
+      closePeek();
+      open({ kind: "grid", grid: name, title: name, inSplit: inPanelMode ? false : opts?.inSplit });
+    },
+    [open, closePeek, inPanelMode],
   );
-  const newTab = () => open({ kind: "start", title: "New tab", grid: `start-${Date.now()}` });
+  const openBase = (spec: Parameters<typeof open>[0]) => {
+    closePeek();
+    open(spec);
+  };
+  const newTab = () => openBase({ kind: "start", title: "New tab", grid: `start-${Date.now()}` });
 
   /* ── Grid actions (ribbon and grid toolbar share these) ───────────── */
 
@@ -176,7 +329,7 @@ export default function KeelShell() {
     return false;
   };
 
-  const newPortfolio = () => open({ kind: "portfolio", title: TITLES.portfolio });
+  const newPortfolio = () => openBase({ kind: "portfolio", title: TITLES.portfolio });
 
   const onCommand = (id: string, anchor?: HTMLElement) => {
     const sec = targetSec;
@@ -216,23 +369,15 @@ export default function KeelShell() {
     }
   };
 
-  /* ── Split view: drop zone and divider ─────────────────────────────── */
+  /* ── Layout ────────────────────────────────────────────────────────── */
 
   const area = useRef<HTMLDivElement>(null);
-  const [overDrop, setOverDrop] = useState(false);
-  const onDropSplit = (e: DragEvent) => {
-    const id = e.dataTransfer.getData(TAB_MIME);
-    setOverDrop(false);
-    setDragging(false);
-    if (!id || !focusedId || id === focusedId) return;
-    dispatch({ type: "split", id: focusedId, partnerId: id });
-  };
-  const startResize = (e: React.PointerEvent) => {
+  const startPeekResize = (e: React.PointerEvent) => {
     const el = area.current;
     if (!el) return;
     e.preventDefault();
     const r = el.getBoundingClientRect();
-    const move = (ev: PointerEvent) => dispatch({ type: "splitRatio", ratio: (ev.clientX - r.left) / r.width });
+    const move = (ev: PointerEvent) => setPeekRatio(Math.min(0.75, Math.max(0.35, 1 - (ev.clientX - r.left) / r.width)));
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
@@ -241,13 +386,110 @@ export default function KeelShell() {
     window.addEventListener("pointerup", up);
   };
 
-  const paneOf = (id: string): "left" | "right" | "single" | "hidden" => {
-    if (splitVisible && state.split) {
-      if (id === state.split.left) return "left";
-      if (id === state.split.right) return "right";
-      return "hidden";
-    }
-    return id === state.activeId ? "single" : "hidden";
+  /* Row highlight: point at a row and the same security or transaction is
+   * marked in the other tables. Done with a style element, because redrawing
+   * every table on each mouse move would be slow. */
+  const highlight = useRef<HTMLStyleElement>(null);
+  const highlighted = useRef("");
+  const onPoint = (e: ReactMouseEvent) => {
+    const tr = layout && sync.highlight ? (e.target as HTMLElement).closest<HTMLElement>("tr[data-ta]") : null;
+    // Pinned cells paint their own background in a :before.
+    const cell = (attr: string, v: string, bg: string) => {
+      const td = `[data-paned] tr[${attr}=${JSON.stringify(v)}] td`;
+      return `${td},${td}[data-pinned="true"]:before{background-color:${bg} !important}`;
+    };
+    const css = tr ? `${tr.dataset.sec ? cell("data-sec", tr.dataset.sec, "color-mix(in srgb, var(--color-keel) 9%, var(--color-white))") : ""}${cell("data-ta", tr.dataset.ta!, "color-mix(in srgb, var(--color-keel) 22%, var(--color-white))")}` : "";
+    if (css === highlighted.current) return;
+    highlighted.current = css;
+    if (highlight.current) highlight.current.textContent = css;
+  };
+  /* Scroll events do not bubble, so listen on the way down. */
+  const onScroll = (e: UIEvent) => {
+    const from = e.target as HTMLElement;
+    if (!layout || !sync.scroll || !from.classList.contains("MuiTableContainer-root") || !from.closest("[data-kind=grid]")) return;
+    area.current?.querySelectorAll<HTMLElement>("[data-kind=grid]:not([hidden]) .MuiTableContainer-root").forEach((el) => {
+      if (el !== from && el.scrollLeft !== from.scrollLeft) el.scrollLeft = from.scrollLeft;
+    });
+  };
+
+  /* ── Spaces ────────────────────────────────────────────────────────── */
+
+  const [spaces, setSpaces] = useState<Space[]>(SPACES);
+  const [spaceId, setSpaceId] = useState(SPACES[0].id);
+  /** The spaces you are not in, as you left them. */
+  const [parked, setParked] = useState<Record<string, WorkspaceState>>({});
+  const space = spaces.find((s) => s.id === spaceId) ?? spaces[0];
+  const switchSpace = (id: string, list = spaces) => {
+    const to = list.find((s) => s.id === id);
+    if (!to || id === spaceId) return;
+    setParked((p) => ({ ...p, [spaceId]: state }));
+    dispatch({ type: "swap", state: parked[id] ?? spaceStart(to) });
+    setSpaceId(id);
+  };
+  const addSpace = () => {
+    const colors = ["amber", "rose", "cyan", "blue", "violet", "green"] as const;
+    // A colour no other space has, while there are any left.
+    const color = colors.find((c) => !spaces.some((x) => x.color === c)) ?? colors[spaces.length % colors.length];
+    const added: Space = { id: `sp-${Date.now()}`, name: `Space ${spaces.length + 1}`, color, pins: [] };
+    setSpaces([...spaces, added]);
+    switchSpace(added.id, [...spaces, added]);
+  };
+  const deleteSpace = () => {
+    const rest = spaces.filter((s) => s.id !== spaceId);
+    if (!rest.length) return;
+    const gone = space;
+    switchSpace(rest[0].id);
+    setSpaces(rest);
+    setParked((p) => Object.fromEntries(Object.entries(p).filter(([id]) => id !== gone.id)));
+    notify(`Space "${gone.name}" deleted`);
+  };
+  const setPins = (fn: (pins: PaneSpec[]) => PaneSpec[]) => setSpaces((all) => all.map((s) => (s.id === spaceId ? { ...s, pins: fn(s.pins) } : s)));
+  const pinTab = (tab: Tab) => {
+    const pin: PaneSpec = { kind: tab.kind, title: tab.title, secId: tab.secId, grid: tab.grid };
+    setPins((pins) => (pins.some((p) => keyOf(p) === keyOf(pin)) ? pins : [...pins, pin]));
+    if (tab.groupId) dispatch({ type: "addToGroup", id: tab.id, groupId: null });
+  };
+  /** Open tabs that have a pinned row, so are not listed again as temporary. */
+  const pinnedKeys = new Set([...FAVOURITE_PINS, ...space.pins].map(keyOf));
+  const pinnedIds = new Set(state.tabs.filter((t) => pinnedKeys.has(keyOf(t))).map((t) => t.id));
+  const temporary = state.tabs.filter((t) => !pinnedIds.has(t.id));
+  /** Tabs of the other spaces stay mounted, hidden, so their screens keep their state. */
+  const parkedTabs = Object.entries(parked).flatMap(([id, s]) => (id === spaceId ? [] : s.tabs));
+
+  /* Alt shortcuts. Uses key positions, since Alt types other characters on a Mac. */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.altKey || e.metaKey || e.ctrlKey || inPanelMode || compare || finding || menu) return;
+      if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]")) return;
+      const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
+      if (digit && e.shiftKey) {
+        if (!inSpaces || !spaces[Number(digit) - 1]) return;
+        switchSpace(spaces[Number(digit) - 1].id);
+      } else if (digit) {
+        // 9 is the last tab, as in Chrome.
+        const t = digit === "9" ? state.tabs.at(-1) : state.tabs[Number(digit) - 1];
+        if (t) dispatch({ type: "activate", id: t.id });
+      } else if (e.code === "KeyW") {
+        if (focusedTabId) dispatch({ type: "close", id: focusedTabId });
+      } else if (e.code === "KeyT") {
+        if (e.shiftKey) dispatch({ type: "reopen" });
+        else newTab();
+      } else if (e.code === "BracketRight") dispatch({ type: "stepPane", by: 1 });
+      else if (e.code === "BracketLeft") dispatch({ type: "stepPane", by: -1 });
+      else if (e.code === "Enter" && layout) dispatch({ type: "toggleMaximize", paneId: layout.focus });
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  /** A tab's place on screen: a pane of the layout, the whole workspace, or hidden. */
+  const placeOf = (id: string) => {
+    if (compare) return null;
+    if (inPanelMode) return id === baseTab?.id && !(peek && peekExpanded) ? "full" : null;
+    if (geo) return geo.panes.find((p) => p.pane.tabId === id) ?? null;
+    return id === state.activeId ? "full" : null;
   };
 
   const view = (tab: Tab) => {
@@ -263,6 +505,11 @@ export default function KeelShell() {
             onReverse={reverse}
             onDelete={remove}
             onNotify={notify}
+            onCompare={inWorkbook ? startCompare : undefined}
+            status={layout && sync.status ? { value: sharedStatus, onChange: setSharedStatus } : undefined}
+            onListed={inPanelMode || linkedTabs.length ? onListed : undefined}
+            isCurrent={(r) => (!inPanelMode ? linkedTabs.some((t) => t.secId === r.secId) : !!peek && (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta))}
+            onRow={(r) => !inPanelMode ? dispatch({ type: "retarget", secId: r.secId }) : showPeek({ secId: r.secId, kind: peek?.kind ?? "detail", ta: r.ta })}
             notes={{
               byTa: notes,
               openTa: notesOpen[tab.id] ?? null,
@@ -286,16 +533,56 @@ export default function KeelShell() {
           />
         );
       case "start":
-        return <StartView onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />;
+        return <StartView rows={rows} onPost={post} onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />;
     }
   };
+
+  const clearButton = (
+    <button
+      type="button"
+      disabled={!temporary.length}
+      title="Close every temporary tab"
+      onClick={() => {
+        const n = temporary.length;
+        dispatch({ type: "closeMany", ids: temporary.map((t) => t.id) });
+        notify(`${n} tab${n > 1 ? "s" : ""} closed`, () => dispatch({ type: "reopen" }));
+      }}
+      className="h-6 px-1.5 text-[12px] font-medium text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-900 disabled:opacity-40"
+    >
+      Clear
+    </button>
+  );
+  const tabStrip = (vertical?: "full" | "rail", temporaryOnly?: boolean) => (
+    <TabStrip
+      state={state}
+      dispatch={dispatch}
+      focusedId={focusedId}
+      layoutVisible={!!layout}
+      sync={sync}
+      onSync={setSync}
+      onNewTab={newTab}
+      onDragChange={setDragging}
+      vertical={vertical}
+      onSlot={onSlot}
+      onPin={inSpaces ? pinTab : undefined}
+      {...(temporaryOnly && {
+        hidden: pinnedIds,
+        label: "Temporary",
+        emptyText: "Screens you open that are not pinned appear here.",
+        headerExtra: clearButton,
+      })}
+    />
+  );
+  const openPin = (pin: PaneSpec, opts: { inSplit: boolean }) => open({ ...pin, inSplit: opts.inSplit });
+  const pinList = { state, focusedId, dispatch, onOpen: openPin, onDragChange: setDragging };
+  const spaceActions = { spaces, current: space, onSwitch: (id: string) => switchSpace(id), onAdd: addSpace };
 
   const activeGrid = focused?.kind === "grid" ? focused.grid : undefined;
 
   return (
     <ThemeProvider theme={muiTheme}>
-      {/* Linear-style frame: grey canvas, borderless sidebar, one white work panel. */}
-      <div className="flex h-full bg-[#f4f4f5] text-neutral-900">
+      {/* The frame: canvas, borderless sidebar and ribbon, and one work panel lifted off it. */}
+      <div className={clsx("keel flex h-full bg-(--k-canvas) text-neutral-900", surface.frame)}>
         <Sidebar
           collapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed((v) => !v)}
@@ -304,6 +591,38 @@ export default function KeelShell() {
           onOpenGrid={openGrid}
           onQuickFind={() => setFinding(true)}
           onNewTab={newTab}
+          posted={rows.filter((r) => r.status === "Posted").length}
+          total={rows.filter((r) => r.status !== "Deleted").length}
+          theme={theme}
+          onTheme={setTheme}
+          openTabs={inVertical ? (rail) => tabStrip(rail ? "rail" : "full") : undefined}
+          spaces={
+            inSpaces
+              ? {
+                  top: <SpaceSwitcher {...spaceActions} onRename={(name) => setSpaces((all) => all.map((s) => (s.id === spaceId ? { ...s, name } : s)))} onDelete={deleteSpace} />,
+                  pinned: (
+                    <>
+                      <PinnedList title="Favourites" favourite pins={FAVOURITE_PINS} {...pinList} />
+                      <PinnedList
+                        title="Pinned"
+                        pins={space.pins}
+                        empty="Right-click a tab and choose Pin to this space."
+                        onUnpin={(pin) => setPins((pins) => pins.filter((p) => keyOf(p) !== keyOf(pin)))}
+                        {...pinList}
+                      />
+                    </>
+                  ),
+                  temporary: tabStrip("full", true),
+                  footer: <SpaceDots {...spaceActions} />,
+                  rail: (
+                    <>
+                      <SpaceDots {...spaceActions} rail />
+                      {tabStrip("rail")}
+                    </>
+                  ),
+                }
+              : undefined
+          }
         />
 
         <div className="flex min-w-0 flex-1 flex-col gap-2 py-2 pr-2">
@@ -311,7 +630,7 @@ export default function KeelShell() {
           mode={ribbonMode}
           onMode={setRibbonMode}
           context={focused?.kind}
-          contextHint={focused?.secId}
+          contextHint={compare ? `${compare.secIds.length} securities` : focused?.secId}
           selected={ribbonTab}
           onSelect={setRibbonTab}
           collapsed={ribbonCollapsed}
@@ -321,82 +640,143 @@ export default function KeelShell() {
           onToggle={(id) => setToggles((t) => ({ ...t, [id]: !t[id] }))}
           onCommand={onCommand}
           inset={sidebarCollapsed}
+          trailing={<NavSwitch mode={navMode} onMode={setNavMode} />}
         />
 
-          <main className="flex min-h-0 min-w-0 flex-1 flex-col border border-neutral-200 bg-white">
-            <TabStrip
-              state={state}
-              dispatch={dispatch}
-              focusedId={focusedId}
-              splitVisible={splitVisible}
-              onNewTab={newTab}
-              onDragChange={setDragging}
-            />
+          <main className={clsx("flex min-h-0 min-w-0 flex-1 flex-col border border-neutral-200 bg-white text-neutral-900 shadow-(--k-lift)", surface.work)}>
+            {inPanelMode || compare || inVertical ? null : navMode === "workbook" ? (
+              <WorkbookBar
+                state={state}
+                dispatch={dispatch}
+                focused={focused}
+                splitVisible={!!layout}
+                onQuickFind={() => setFinding(true)}
+                selectedSecIds={[...new Set(focusedSelection.map((r) => r.secId))]}
+                onCompare={startCompare}
+              />
+            ) : (
+              tabStrip()
+            )}
 
-            <div ref={area} className="relative flex min-h-0 flex-1 bg-white">
-              {state.tabs.map((tab) => {
-                const pane = paneOf(tab.id);
-                const isFocusedPane = splitVisible && tab.id === focusedId;
+            {compare && <CompareView value={compare} onChange={setCompare} onStop={() => setCompare(null)} toggles={toggles} />}
+
+            <style ref={highlight} />
+            <div ref={area} onMouseOver={onPoint} onMouseLeave={onPoint} onScrollCapture={onScroll} className={clsx("relative min-h-0 flex-1 bg-white", compare ? "hidden" : "flex")}>
+              {[...state.tabs, ...parkedTabs].map((tab) => {
+                const at = placeOf(tab.id);
+                const pane = at && at !== "full" ? at.pane : null;
                 return (
                   <section
                     key={tab.id}
                     aria-label={tab.title}
-                    hidden={pane === "hidden"}
+                    hidden={!at}
+                    data-kind={tab.kind}
+                    data-paned={pane ? "" : undefined}
                     onMouseDownCapture={() => {
-                      if ((pane === "left" || pane === "right") && state.split?.focus !== pane) dispatch({ type: "focusPane", pane });
+                      if (inPanelMode) setPeekFocused(false);
+                      if (pane && layout?.focus !== pane.id) dispatch({ type: "focusPane", paneId: pane.id });
                     }}
-                    style={{
-                      order: pane === "right" ? 2 : 0,
-                      flex: pane === "left" ? `0 0 ${(state.split?.ratio ?? 0.5) * 100}%` : "1 1 0%",
-                    }}
-                    className={clsx("relative min-w-0", pane === "hidden" && "hidden")}
+                    style={at && at !== "full" ? paneStyle(at.rect) : undefined}
+                    className={clsx("group/pane min-h-0 min-w-0 flex-col", !at ? "hidden" : pane ? "absolute flex" : "relative flex flex-1")}
                   >
-                    {splitVisible && pane !== "hidden" && (
-                      <span className={clsx("absolute inset-x-0 top-0 z-30 h-0.5", isFocusedPane ? "bg-[#5e6ad2]" : "bg-transparent")} />
+                    {pane && layout && (
+                      <PaneHeader
+                        pane={pane}
+                        tab={tab}
+                        state={state}
+                        dispatch={dispatch}
+                        focused={layout.focus === pane.id}
+                        maximized={layout.maximized === pane.id}
+                        linkable={sync.security}
+                        onDragChange={setDragging}
+                      />
                     )}
-                    {view(tab)}
+                    <div key={tab.secId} className="relative min-h-0 flex-1">
+                      <SectionSlotContext value={(inVertical && at && slots[tab.id]) || null}>{view(tab)}</SectionSlotContext>
+                    </div>
+                    {inWorkbook && <SheetBar tab={tab} dispatch={dispatch} />}
                   </section>
                 );
               })}
 
-              {splitVisible && (
-                <div
-                  role="separator"
-                  aria-orientation="vertical"
-                  aria-label="Resize split view"
-                  onPointerDown={startResize}
-                  onDoubleClick={() => dispatch({ type: "splitRatio", ratio: 0.5 })}
-                  style={{ order: 1 }}
-                  className="group relative z-30 w-[7px] shrink-0 cursor-col-resize border-x border-neutral-200 bg-neutral-100 hover:bg-[#e6e8fa]"
-                >
-                  <span className="absolute top-1/2 left-1/2 h-8 w-[3px] -translate-x-1/2 -translate-y-1/2 bg-neutral-300 group-hover:bg-[#5e6ad2]" />
-                </div>
+              {geo?.panes.map(({ pane, rect }) =>
+                pane.tabId ? null : (
+                  <section
+                    key={pane.id}
+                    aria-label="Empty pane"
+                    onMouseDownCapture={() => layout?.focus !== pane.id && dispatch({ type: "focusPane", paneId: pane.id })}
+                    style={paneStyle(rect)}
+                    className="absolute flex min-h-0 min-w-0 flex-col"
+                  >
+                    <PaneHeader
+                      pane={pane}
+                      state={state}
+                      dispatch={dispatch}
+                      focused={layout?.focus === pane.id}
+                      maximized={layout?.maximized === pane.id}
+                      linkable={false}
+                      onDragChange={setDragging}
+                    />
+                    <div className="min-h-0 flex-1"><EmptyPane pane={pane} state={state} dispatch={dispatch} /></div>
+                  </section>
+                ),
               )}
+              {geo?.dividers.map((d) => <PaneDivider key={d.key} divider={d} area={area} dispatch={dispatch} />)}
 
-              {state.tabs.length === 0 && (
-                <div className="flex flex-1 items-center justify-center">
-                  <StartView onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />
-                </div>
-              )}
-
-              {/* Drag a tab here to open it beside the current one. */}
-              {dragging && (
-                <div
-                  onDragOver={(e) => {
-                    if (!e.dataTransfer.types.includes(TAB_MIME)) return;
-                    e.preventDefault();
-                    setOverDrop(true);
-                  }}
-                  onDragLeave={() => setOverDrop(false)}
-                  onDrop={onDropSplit}
-                  className={clsx(
-                    "absolute inset-y-3 right-3 z-40 flex w-[38%] flex-col items-center justify-center gap-2 border-2 border-dashed text-[13px] font-medium transition-colors",
-                    overDrop ? "border-[#5e6ad2] bg-[#f3f4fd]/90 text-[#4a55b8]" : "border-neutral-300 bg-white/80 text-neutral-500",
+              {inPanelMode && peek && (
+                <>
+                  {!peekExpanded && (
+                    <div
+                      role="separator"
+                      aria-orientation="vertical"
+                      aria-label="Resize side panel"
+                      onPointerDown={startPeekResize}
+                      onDoubleClick={() => setPeekRatio(0.58)}
+                      className="w-[7px] shrink-0 cursor-col-resize border-x border-neutral-200 bg-neutral-100 hover:bg-keel/20"
+                    />
                   )}
-                >
-                  <Columns2 size={22} />
-                  Drop to open in split view
+                  <aside
+                    aria-label={`${peek.secId} details`}
+                    onMouseDownCapture={() => setPeekFocused(true)}
+                    style={{ flex: peekExpanded ? "1 1 0%" : `0 0 ${peekRatio * 100}%` }}
+                    className="relative flex min-w-0 flex-col"
+                  >
+                    <SidePanel
+                      peek={peek}
+                      recent={recent}
+                      expanded={peekExpanded}
+                      onKind={(kind) => showPeek({ ...peek, kind })}
+                      onStep={stepPeek}
+                      onPick={(secId) => showPeek({ secId, kind: peek.kind, ta: null })}
+                      onExpand={() => setPeekExpanded((v) => !v)}
+                      onClose={closePeek}
+                    >
+                      <div key={`${peek.secId}:${peek.kind}`} className="h-full">{peekTab && view(peekTab)}</div>
+                    </SidePanel>
+                  </aside>
+                </>
+              )}
+
+              {(inPanelMode ? !baseTab && !peek : state.tabs.length === 0) && (
+                <div className="flex flex-1 items-center justify-center">
+                  <StartView rows={rows} onPost={post} onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />
                 </div>
+              )}
+
+              {/* Drag a tab onto a pane, or a group onto the workspace. */}
+              {dragging && (
+                <DropTargets
+                  kind={dragging}
+                  panes={geo ? geo.panes.map((p) => ({ id: p.pane.id, rect: p.rect })) : [{ id: null, rect: { x: 0, y: 0, w: 1, h: 1 } }]}
+                  onTab={(tabId, paneId, zone) => {
+                    setDragging(null);
+                    dispatch({ type: "dock", tabId, paneId, zone });
+                  }}
+                  onGroup={(id) => {
+                    setDragging(null);
+                    dispatch({ type: "tile", ids: state.tabs.filter((t) => t.groupId === id).map((t) => t.id) });
+                  }}
+                />
               )}
             </div>
           </main>
@@ -407,8 +787,8 @@ export default function KeelShell() {
         {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
         {toast && (
-          <div role="status" className="fixed right-5 bottom-20 z-[95] flex min-h-11 w-80 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-lg shadow-neutral-900/10">
-            <CircleCheck size={16} className="shrink-0 text-emerald-600" />
+          <div role="status" className="keel-ink k-rise fixed bottom-6 left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/40">
+            <CircleCheck size={16} className="shrink-0 text-keel" />
             <span className="flex-1">{toast.msg}</span>
             {toast.undo && (
               <button
@@ -417,7 +797,7 @@ export default function KeelShell() {
                   toast.undo?.();
                   setToast(null);
                 }}
-                className="h-7 px-2 font-medium text-[#5e6ad2] hover:bg-neutral-100"
+                className="flex h-7 items-center gap-1.5 px-2 font-medium text-keel hover:bg-neutral-100"
               >
                 Undo
               </button>
@@ -431,7 +811,7 @@ export default function KeelShell() {
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify, notes,
+  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
 }: {
   tab: Tab;
   rows: Transaction[];
@@ -442,9 +822,15 @@ function GridTab({
   onDelete: (r: Transaction[]) => void;
   onNotify: (msg: string) => void;
   notes: NotesApi;
+  /** Set when clicking a row shows its security beside the grid. */
+  onListed?: (tabId: string, rows: Transaction[]) => void;
+  isCurrent: GridPreview["isCurrent"];
+  onRow: GridPreview["onRow"];
+  onCompare?: (secIds: string[]) => void;
+  status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
-  const data = useMemo(() => rows, [rows]);
+  const data = useMemo(() => rows.filter(inView(tab.grid)), [rows, tab.grid]);
   return (
     <TransactionsGrid
       title={tab.title}
@@ -456,6 +842,9 @@ function GridTab({
       onDelete={onDelete}
       onNotify={onNotify}
       notes={notes}
+      onCompare={onCompare}
+      status={status}
+      preview={onListed && { onListed: (r) => onListed(tab.id, r), isCurrent, onRow }}
     />
   );
 }

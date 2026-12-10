@@ -110,7 +110,7 @@ export function Ribbon({
       y: r.bottom + 4,
       items: st.stack.map((x): MenuItem =>
         "toggle" in x
-          ? { label: x.label, icon: toggles[x.id] ? <Check size={14} className="text-[#5e6ad2]" /> : undefined, onSelect: () => onToggle(x.id) }
+          ? { label: x.label, icon: toggles[x.id] ? <Check size={14} className="text-keel" /> : undefined, onSelect: () => onToggle(x.id) }
           : cmdItem(x, el),
       ),
     }, el);
@@ -150,7 +150,7 @@ export function Ribbon({
                 const r = e.currentTarget.getBoundingClientRect();
                 setMenu({ x: r.right - 240, y: r.bottom + 4, items: RIBBON_TABS.slice(tabFit).map((name) => ({ label: name, onSelect: () => pickTab(name) })) }, e.currentTarget);
               }}
-              className="absolute inset-y-0 right-0 flex w-8 items-center justify-center bg-[#f4f4f5] text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-950"
+              className="absolute inset-y-0 right-0 flex w-8 items-center justify-center bg-(--k-canvas) text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-950"
             >
               <ChevronsRight size={15} />
             </button>
@@ -168,7 +168,7 @@ export function Ribbon({
               }}
             >
               {ctx.label}
-              {contextHint && <span className="ml-1.5 font-normal text-[#5e6ad2]/60">{contextHint}</span>}
+              {contextHint && <span className="ml-1.5 font-normal text-keel/60">{contextHint}</span>}
             </RibbonTab>
           </>
         )}
@@ -187,7 +187,7 @@ export function Ribbon({
                   y: r.bottom + 4,
                   items: [
                     { kind: "label", label: "Ribbon layout" },
-                    ...MODES.map((m): MenuItem => ({ label: m.label, icon: mode === m.value ? <Check size={14} className="text-[#5e6ad2]" /> : undefined, onSelect: () => onMode(m.value) })),
+                    ...MODES.map((m): MenuItem => ({ label: m.label, icon: mode === m.value ? <Check size={14} className="text-keel" /> : undefined, onSelect: () => onMode(m.value) })),
                   ],
                 },
                 e.currentTarget,
@@ -222,7 +222,7 @@ export function Ribbon({
           className={clsx(
             "relative mt-2 flex overflow-hidden border border-neutral-200 bg-white px-1",
             mode === "classic" ? "h-[92px] items-stretch" : mode === "compact" ? "h-16 items-stretch" : "h-11 items-center",
-            collapsed && "absolute inset-x-0 top-8 shadow-lg shadow-neutral-900/10",
+            collapsed && "absolute inset-x-0 top-8 shadow-lg shadow-black/10",
           )}
         >
           {groups.map((g, gi) => (
@@ -369,7 +369,7 @@ function RibbonTab({ active, contextual, onClick, children }: { active: boolean;
       className={clsx(
         "h-7 shrink-0 px-2.5 text-[13px] whitespace-nowrap transition-colors",
         contextual
-          ? clsx("font-medium text-[#5e6ad2]", active ? "bg-[#5e6ad2]/12" : "hover:bg-[#5e6ad2]/8")
+          ? clsx("font-medium text-keel", active ? "bg-keel/12" : "hover:bg-keel/8")
           : active
             ? "bg-neutral-200/80 font-medium text-neutral-900"
             : "text-neutral-600 hover:bg-neutral-200/50 hover:text-neutral-900",
@@ -400,14 +400,14 @@ function CmdButton({
       aria-haspopup={menu ? "menu" : undefined}
       className={clsx(
         "flex h-7 shrink-0 items-center gap-1.5 px-2 text-[12.5px] whitespace-nowrap transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#5e6ad2]",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-keel",
         "disabled:cursor-not-allowed disabled:opacity-35",
         primary && !disabled
-          ? "bg-[#5e6ad2] font-medium text-white hover:bg-[#4a55b8]"
+          ? "bg-keel font-medium text-(--k-on-accent) hover:bg-keel-deep"
           : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 disabled:hover:bg-transparent",
       )}
     >
-      <Icon size={15} strokeWidth={1.7} className={primary && !disabled ? "text-white" : "text-neutral-500"} />
+      <Icon size={15} strokeWidth={1.7} className={primary && !disabled ? "text-(--k-on-accent)" : "text-neutral-500"} />
       {label}
       {menu && <ChevronDown size={11} className="-mr-0.5 text-neutral-400" />}
     </button>
@@ -420,7 +420,7 @@ function chunk<T>(list: T[], size: number) {
   return out;
 }
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#5e6ad2]";
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-keel";
 
 function LargeCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const Icon = cmd.icon;
@@ -435,10 +435,10 @@ function LargeCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onC
         "group flex h-[66px] max-w-[112px] min-w-[56px] flex-col items-center gap-0.5 px-1.5 pt-1 text-center transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-35",
         focusRing,
-        on ? "text-[#5e6ad2] hover:bg-[#f3f4fd]" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
+        on ? "text-keel hover:bg-keel/10" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
       )}
     >
-      <span className={clsx("flex h-6 w-7 shrink-0 items-center justify-center", on && "bg-[#5e6ad2] text-white group-hover:bg-[#4a55b8]")}>
+      <span className={clsx("flex h-6 w-7 shrink-0 items-center justify-center", on && "bg-keel text-(--k-on-accent) group-hover:bg-keel-deep")}>
         <Icon size={on ? 16 : 19} strokeWidth={1.6} />
       </span>
       <span className="line-clamp-2 text-[11px] leading-[1.15]">
@@ -461,10 +461,10 @@ function SmallCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onC
         "flex h-[22px] items-center gap-1.5 px-1.5 text-[12px] whitespace-nowrap transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-35",
         focusRing,
-        on ? "bg-[#5e6ad2] font-medium text-white hover:bg-[#4a55b8]" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
+        on ? "bg-keel font-medium text-(--k-on-accent) hover:bg-keel-deep" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
       )}
     >
-      <Icon size={14} strokeWidth={1.6} className={on ? "text-white" : "text-neutral-500"} />
+      <Icon size={14} strokeWidth={1.6} className={on ? "text-(--k-on-accent)" : "text-neutral-500"} />
       {cmd.label}
       {cmd.menu && <ChevronDown size={10} className="text-neutral-400" />}
     </button>
@@ -474,7 +474,7 @@ function SmallCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onC
 function SmallToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
   return (
     <label className="flex h-[22px] cursor-pointer items-center gap-2 px-1.5 text-[12px] whitespace-nowrap text-neutral-700 hover:bg-neutral-100">
-      <input type="checkbox" checked={checked} onChange={onChange} className="h-3.5 w-3.5 accent-[#5e6ad2]" />
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-3.5 w-3.5 accent-keel" />
       {label}
     </label>
   );
