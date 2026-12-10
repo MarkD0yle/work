@@ -44,7 +44,9 @@ toolbar.
 - **One filled button per screen** for the primary action (Post on the grid).
 - **No horizontal scroll.** Ribbon tabs and command groups that do not fit move into an overflow
   menu (»). Hidden items are removed from the tab order.
-- **Keyboard.** Left / Right / Home / End move along the tab row and the command row. Menus take
+- **Keyboard.** The tab row and the command row are **one Tab stop each**, so Tab crosses the
+  whole ribbon in two presses. Left / Right / Home / End move inside a row, and each row remembers
+  the last button used. Menus take
   Up / Down and Escape, and focus returns to the button that opened them.
 - **Contextual tab** opens by itself when a screen gets focus. Commands are disabled until they can act.
 - The ribbon can still collapse to the tab row.

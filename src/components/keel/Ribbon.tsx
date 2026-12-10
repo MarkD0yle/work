@@ -13,7 +13,9 @@
  *   screen is the only filled button.
  * - Anything a table can do for itself lives on the table, not here.
  * - Nothing scrolls sideways: tabs and groups that do not fit move into an
- *   overflow menu. Arrow keys move along each row.
+ *   overflow menu.
+ * - Keyboard: the tab row and the command row are one Tab stop each. Arrow
+ *   keys, Home and End move inside a row.
  * - The ribbon can still collapse to the tab row. */
 
 import clsx from "clsx";
@@ -53,8 +55,11 @@ export function Ribbon({
    * into an overflow menu, so every command stays reachable by keyboard. */
   const body = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLDivElement>(null);
+  const tabList = useRef<HTMLDivElement>(null);
   const fit = useFit(body, `${selected}:${context}:${showBody}`);
   const tabFit = useFit(tabRow, `${context}:${inset}`);
+  useRoving(tabList);
+  useRoving(body);
 
   const [menu, setMenuRaw] = useState<{ x: number; y: number; items: MenuItem[]; anchor: HTMLElement } | null>(null);
   const setMenu = (m: { x: number; y: number; items: MenuItem[] }, anchor: HTMLElement) => setMenuRaw({ ...m, anchor });
@@ -104,7 +109,7 @@ export function Ribbon({
   return (
     <div className="relative z-20 shrink-0" onMouseLeave={() => setPeek(false)}>
       {/* Tab row */}
-      <div role="tablist" aria-label="Ribbon" onKeyDown={arrowKeys} className={clsx("flex h-8 items-center gap-0.5", inset && "pl-20")}>
+      <div ref={tabList} role="tablist" aria-label="Ribbon" onKeyDown={arrowKeys} className={clsx("flex h-8 items-center gap-0.5", inset && "pl-20")}>
         <div ref={tabRow} className="relative flex min-w-0 shrink items-center gap-0.5 overflow-hidden">
           {RIBBON_TABS.map((name, i) => (
             <span key={name} data-fit inert={i >= tabFit} className={clsx("flex shrink-0", i >= tabFit && "invisible")}>
@@ -238,6 +243,35 @@ function useFit(ref: RefObject<HTMLElement | null>, key: string, reserve = 40) {
     return () => ro.disconnect();
   }, [ref, key, reserve]);
   return fit;
+}
+
+/* Each row is a single Tab stop (roving tabindex). Tab enters the row at the
+ * button you last used there, or the selected tab, and Tab again leaves it.
+ * Arrow keys move inside the row. Runs after every render so it follows
+ * buttons that become disabled or move into the overflow menu. */
+function useRoving(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const sync = (wanted?: EventTarget | null) => {
+      const all = [...el.querySelectorAll<HTMLButtonElement>("button")];
+      const usable = all.filter((b) => !b.disabled && !b.closest("[inert]"));
+      const stop =
+        usable.find((b) => b === wanted) ??
+        usable.find((b) => b.dataset.stop === "1") ??
+        usable.find((b) => b.getAttribute("aria-selected") === "true") ??
+        usable[0];
+      all.forEach((b) => {
+        b.tabIndex = b === stop ? 0 : -1;
+        if (b === stop) b.dataset.stop = "1";
+        else delete b.dataset.stop;
+      });
+    };
+    sync();
+    const onFocus = (e: FocusEvent) => sync(e.target);
+    el.addEventListener("focusin", onFocus);
+    return () => el.removeEventListener("focusin", onFocus);
+  });
 }
 
 /* Left / Right / Home / End move between the buttons of a row. */
