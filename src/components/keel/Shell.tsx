@@ -8,7 +8,7 @@ import { CircleCheck, Columns2, FilePlus2, FolderOpen } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { TRANSACTIONS } from "./data";
 import { QuickFind } from "./QuickFind";
-import { Ribbon } from "./Ribbon";
+import { Ribbon, type RibbonMode } from "./Ribbon";
 import { contextLabel, RIBBON_CONTEXT_KEY } from "./ribbonData";
 import { Sidebar } from "./Sidebar";
 import { TabStrip } from "./TabStrip";
@@ -47,6 +47,8 @@ const TITLES: Record<ViewKind, string> = {
   portfolio: "New portfolio",
 };
 
+const RIBBON_MODE_KEY = "keel.ribbon";
+
 type Toast = { msg: string; undo?: () => void } | null;
 
 export default function KeelShell() {
@@ -55,6 +57,14 @@ export default function KeelShell() {
   const [selection, setSelection] = useState<Record<string, Transaction[]>>({});
   const [ribbonTab, setRibbonTab] = useState<string>(RIBBON_CONTEXT_KEY);
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
+  const [ribbonMode, setRibbonModeRaw] = useState<RibbonMode>(() => {
+    const saved = localStorage.getItem(RIBBON_MODE_KEY);
+    return saved === "classic" || saved === "compact" || saved === "line" ? saved : "line";
+  });
+  const setRibbonMode = (m: RibbonMode) => {
+    setRibbonModeRaw(m);
+    localStorage.setItem(RIBBON_MODE_KEY, m);
+  };
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [toggles, setToggles] = useState<Record<string, boolean>>({ impairment: true, analysisInfo: true, unrealized: true });
   const [finding, setFinding] = useState(false);
@@ -263,6 +273,8 @@ export default function KeelShell() {
 
         <div className="flex min-w-0 flex-1 flex-col gap-2 py-2 pr-2">
         <Ribbon
+          mode={ribbonMode}
+          onMode={setRibbonMode}
           context={focused?.kind}
           contextHint={focused?.secId}
           selected={ribbonTab}

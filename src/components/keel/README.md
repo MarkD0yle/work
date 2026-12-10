@@ -35,19 +35,29 @@ keeps them square.
 
 ## Ribbon
 
-Kept for the mental model: same tabs, same groups, same order. Restyled as Linear would treat a
-toolbar.
+Kept for the mental model: same tabs, same groups, same order.
 
-- **One slim row** of text-first commands: 44px tall, down from 92px. No large icons, no stacks.
-- **Related commands fold into one dropdown** (for example "Security master", "Fixed income").
-- **Groups are split by a hairline.** Group names stay as tooltips and for screen readers.
+### Three layouts
+
+The user picks a layout from the button beside the collapse arrow. The choice is remembered.
+
+| Layout | Height | What you see |
+| --- | --- | --- |
+| **Classic** | 92px | Large buttons, stacks of three small commands, group names underneath. Closest to the legacy ribbon |
+| **Compact** | 64px | Every command as a small icon-and-label button, in two rows. Nothing folded away |
+| **Single line** (default) | 44px | One row. Related commands fold into one dropdown per set |
+
+The commands, their order and their groups are identical in all three. Only density changes, so
+moving between layouts does not move anything.
+
+### In every layout
+
 - **One filled button per screen** for the primary action (Post on the grid).
 - **No horizontal scroll.** Ribbon tabs and command groups that do not fit move into an overflow
   menu (»). Hidden items are removed from the tab order.
 - **Keyboard.** The tab row and the command row are **one Tab stop each**, so Tab crosses the
   whole ribbon in two presses. Left / Right / Home / End move inside a row, and each row remembers
-  the last button used. Menus take
-  Up / Down and Escape, and focus returns to the button that opened them.
+  the last button used.
 - **Contextual tab** opens by itself when a screen gets focus. Commands are disabled until they can act.
 - The ribbon can still collapse to the tab row.
 

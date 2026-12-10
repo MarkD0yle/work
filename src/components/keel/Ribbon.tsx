@@ -2,9 +2,10 @@
  *
  * Kept because users already know where things live: the same tabs, the same
  * groups, the same order. Restyled the way Linear treats a toolbar:
- * - One slim row of text-first commands (44px, was 92px). No big icons and no
- *   three-row stacks, so the grid gets the height back.
- * - Related commands fold into one dropdown per set instead of a stack.
+ * - Three layouts the user picks from, as in Office: Classic (92px), Compact
+ *   (64px) and Single line (44px). Same commands and order in each; only the
+ *   density changes. The choice is remembered.
+ * - Single line folds related commands into one dropdown per set.
  * - Groups are split by a hairline. Their names are kept for screen readers
  *   and tooltips but no longer take a row of their own.
  * - The contextual tab (indigo, far right) opens by itself when a screen gets
@@ -19,13 +20,27 @@
  * - The ribbon can still collapse to the tab row. */
 
 import clsx from "clsx";
-import { Check, ChevronDown, ChevronsRight, ChevronUp } from "lucide-react";
+import { Check, ChevronDown, ChevronsRight, ChevronUp, Rows2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type Stack } from "./ribbonData";
+import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type Stack, type Toggle } from "./ribbonData";
 import { Menu, type MenuItem } from "./ui";
 import type { ViewKind } from "./types";
 
+/** Ribbon layout. Each step down gives height back to the work area and
+ *  hides more behind dropdowns.
+ *  - classic: large buttons, three-row stacks, group names (92px)
+ *  - compact: every command as a small button, two rows (64px)
+ *  - line: one row, related commands folded into dropdowns (44px) */
+export type RibbonMode = "classic" | "compact" | "line";
+const MODES: { value: RibbonMode; label: string }[] = [
+  { value: "classic", label: "Classic" },
+  { value: "compact", label: "Compact" },
+  { value: "line", label: "Single line" },
+];
+
 type Props = {
+  mode: RibbonMode;
+  onMode: (m: RibbonMode) => void;
   context?: ViewKind;
   /** Subtitle for the contextual tab, e.g. the security ID. */
   contextHint?: string;
@@ -43,7 +58,7 @@ type Props = {
 };
 
 export function Ribbon({
-  context, contextHint, selected, onSelect, collapsed, onToggleCollapsed, isDisabled, toggles, onToggle, onCommand, trailing, inset,
+  mode, onMode, context, contextHint, selected, onSelect, collapsed, onToggleCollapsed, isDisabled, toggles, onToggle, onCommand, trailing, inset,
 }: Props) {
   const ctx = context ? CONTEXT[context] : undefined;
   const CTX_KEY = RIBBON_CONTEXT_KEY;
@@ -56,7 +71,7 @@ export function Ribbon({
   const body = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
-  const fit = useFit(body, `${selected}:${context}:${showBody}`);
+  const fit = useFit(body, `${selected}:${context}:${showBody}:${mode}`);
   const tabFit = useFit(tabRow, `${context}:${inset}`);
   useRoving(tabList);
   useRoving(body);
@@ -100,6 +115,13 @@ export function Ribbon({
       ),
     }, el);
   };
+
+  const small = (x: Cmd | Toggle) =>
+    "toggle" in x ? (
+      <SmallToggle key={x.id} label={x.label} checked={!!toggles[x.id]} onChange={() => onToggle(x.id)} />
+    ) : (
+      <SmallCmd key={x.id} cmd={x} disabled={isDisabled(x.id)} onClick={(e) => onCommand(x.id, e.currentTarget)} />
+    );
 
   const pickTab = (name: string) => {
     onSelect(name);
@@ -154,6 +176,29 @@ export function Ribbon({
           {trailing}
           <button
             type="button"
+            title="Ribbon layout"
+            aria-label="Ribbon layout"
+            aria-haspopup="menu"
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect();
+              setMenu(
+                {
+                  x: r.right - 240,
+                  y: r.bottom + 4,
+                  items: [
+                    { kind: "label", label: "Ribbon layout" },
+                    ...MODES.map((m): MenuItem => ({ label: m.label, icon: mode === m.value ? <Check size={14} className="text-[#5e6ad2]" /> : undefined, onSelect: () => onMode(m.value) })),
+                  ],
+                },
+                e.currentTarget,
+              );
+            }}
+            className="flex h-7 w-7 items-center justify-center text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
+          >
+            <Rows2 size={15} />
+          </button>
+          <button
+            type="button"
             onClick={() => {
               onToggleCollapsed();
               setPeek(false);
@@ -175,7 +220,8 @@ export function Ribbon({
           aria-label="Commands"
           onKeyDown={arrowKeys}
           className={clsx(
-            "relative mt-2 flex h-11 items-center overflow-hidden border border-neutral-200 bg-white px-1",
+            "relative mt-2 flex overflow-hidden border border-neutral-200 bg-white px-1",
+            mode === "classic" ? "h-[92px] items-stretch" : mode === "compact" ? "h-16 items-stretch" : "h-11 items-center",
             collapsed && "absolute inset-x-0 top-8 shadow-lg shadow-neutral-900/10",
           )}
         >
@@ -186,23 +232,51 @@ export function Ribbon({
               role="group"
               aria-label={g.label}
               inert={gi >= fit}
-              className={clsx("flex shrink-0 items-center gap-0.5 px-1.5", gi > 0 && "border-l border-neutral-200", gi >= fit && "invisible")}
+              className={clsx("flex shrink-0 px-1.5", mode === "line" ? "items-center gap-0.5" : "flex-col", gi > 0 && "border-l border-neutral-200", gi >= fit && "invisible")}
             >
-              {g.items.map((it) =>
-                "stack" in it ? (
-                  <CmdButton key={it.label} label={it.label} icon={it.icon} menu group={g.label} disabled={stackDisabled(it)} onClick={(e) => openStack(it, e.currentTarget)} />
-                ) : (
-                  <CmdButton
-                    key={it.id}
-                    label={it.label}
-                    icon={it.icon}
-                    menu={it.menu}
-                    primary={it.primary}
-                    group={g.label}
-                    disabled={isDisabled(it.id)}
-                    onClick={(e) => onCommand(it.id, e.currentTarget)}
-                  />
-                ),
+              {mode === "line" &&
+                g.items.map((it) =>
+                  "stack" in it ? (
+                    <CmdButton key={it.label} label={it.label} icon={it.icon} menu group={g.label} disabled={stackDisabled(it)} onClick={(e) => openStack(it, e.currentTarget)} />
+                  ) : (
+                    <CmdButton
+                      key={it.id}
+                      label={it.label}
+                      icon={it.icon}
+                      menu={it.menu}
+                      primary={it.primary}
+                      group={g.label}
+                      disabled={isDisabled(it.id)}
+                      onClick={(e) => onCommand(it.id, e.currentTarget)}
+                    />
+                  ),
+                )}
+
+              {/* Compact: every command visible as a small button, two rows. */}
+              {mode === "compact" && (
+                <div className="grid flex-1 grid-flow-col grid-rows-2 content-center items-center gap-x-0.5 gap-y-1">
+                  {g.items.flatMap((it) => ("stack" in it ? it.stack : [it])).map((x) => small(x))}
+                </div>
+              )}
+
+              {/* Classic: large buttons, stacks of three, group name underneath. */}
+              {mode === "classic" && (
+                <>
+                  <div className="flex flex-1 items-start gap-0.5 pt-1">
+                    {g.items.map((it) =>
+                      "stack" in it ? (
+                        chunk(it.stack, 3).map((col, ci) => (
+                          <div key={`${it.label}-${ci}`} className="flex flex-col">
+                            {col.map((x) => small(x))}
+                          </div>
+                        ))
+                      ) : (
+                        <LargeCmd key={it.id} cmd={it} disabled={isDisabled(it.id)} onClick={(e) => onCommand(it.id, e.currentTarget)} />
+                      ),
+                    )}
+                  </div>
+                  <div className="pb-1 text-center text-[10.5px] text-neutral-400">{g.label}</div>
+                </>
               )}
             </div>
           ))}
@@ -337,5 +411,71 @@ function CmdButton({
       {label}
       {menu && <ChevronDown size={11} className="-mr-0.5 text-neutral-400" />}
     </button>
+  );
+}
+
+function chunk<T>(list: T[], size: number) {
+  const out: T[][] = [];
+  for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+  return out;
+}
+
+const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#5e6ad2]";
+
+function LargeCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
+  const Icon = cmd.icon;
+  const on = cmd.primary && !disabled;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      title={cmd.label}
+      className={clsx(
+        "group flex h-[66px] max-w-[112px] min-w-[56px] flex-col items-center gap-0.5 px-1.5 pt-1 text-center transition-colors",
+        "disabled:cursor-not-allowed disabled:opacity-35",
+        focusRing,
+        on ? "text-[#5e6ad2] hover:bg-[#f3f4fd]" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
+      )}
+    >
+      <span className={clsx("flex h-6 w-7 shrink-0 items-center justify-center", on && "bg-[#5e6ad2] text-white group-hover:bg-[#4a55b8]")}>
+        <Icon size={on ? 16 : 19} strokeWidth={1.6} />
+      </span>
+      <span className="line-clamp-2 text-[11px] leading-[1.15]">
+        {cmd.label}
+        {cmd.menu && <ChevronDown size={10} className="ml-0.5 inline align-[-1px] text-neutral-400" />}
+      </span>
+    </button>
+  );
+}
+
+function SmallCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
+  const Icon = cmd.icon;
+  const on = cmd.primary && !disabled;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={clsx(
+        "flex h-[22px] items-center gap-1.5 px-1.5 text-[12px] whitespace-nowrap transition-colors",
+        "disabled:cursor-not-allowed disabled:opacity-35",
+        focusRing,
+        on ? "bg-[#5e6ad2] font-medium text-white hover:bg-[#4a55b8]" : "text-neutral-700 hover:bg-neutral-100 disabled:hover:bg-transparent",
+      )}
+    >
+      <Icon size={14} strokeWidth={1.6} className={on ? "text-white" : "text-neutral-500"} />
+      {cmd.label}
+      {cmd.menu && <ChevronDown size={10} className="text-neutral-400" />}
+    </button>
+  );
+}
+
+function SmallToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
+  return (
+    <label className="flex h-[22px] cursor-pointer items-center gap-2 px-1.5 text-[12px] whitespace-nowrap text-neutral-700 hover:bg-neutral-100">
+      <input type="checkbox" checked={checked} onChange={onChange} className="h-3.5 w-3.5 accent-[#5e6ad2]" />
+      {label}
+    </label>
   );
 }
