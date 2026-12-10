@@ -16,6 +16,8 @@ import { NavSwitch } from "./NavSwitch";
 import { initialNavMode, NAV_MODE_KEY, type NavMode } from "./navMode";
 import { CompareView, type Comparison } from "./Compare";
 import type { PanelKind } from "./screens";
+import { SecurityBar } from "./SecurityBar";
+import { SCREENS } from "./screens";
 import { SidePanel, type Peek } from "./SidePanel";
 import { SectionSlotContext } from "./sectionSlot";
 import { FAVOURITE_PINS, SPACES, spaceStart, type Space } from "./spaceData";
@@ -39,20 +41,34 @@ import { TransactionsGrid, type Filter, type GridPreview, type NotesApi } from "
 
 /* Opening workspace: the trade blotter plus three screens about one
  * security, shown as a tab group. */
-const INITIAL: WorkspaceState = {
-  tabs: [
+/* Opening workspace: Today, the trade blotter and one security. With one tab
+ * per security that is a single tab; the older layouts open its three screens
+ * as a tab group. */
+function initialWorkspace(perSecurity: boolean): WorkspaceState {
+  const sec = "NGT-2027";
+  const base: Tab[] = [
     { id: "t-today", kind: "start", title: "Today", grid: "today" },
     { id: "t-grid", kind: "grid", title: "Trade blotter", grid: "Trade blotter" },
-    { id: "t-hist", kind: "history", title: "Transaction History", secId: "NGT-2027", groupId: "g-sec" },
-    { id: "t-detail", kind: "detail", title: "Detail Analysis", secId: "NGT-2027", groupId: "g-sec" },
-    { id: "t-smf", kind: "smf", title: "Security Master", secId: "NGT-2027", groupId: "g-sec" },
-  ],
-  groups: [{ id: "g-sec", name: "NGT-2027", color: "blue", collapsed: false }],
-  activeId: "t-today",
-  layout: null,
-  mru: ["t-today", "t-grid", "t-detail", "t-hist", "t-smf"],
-  closed: [],
-};
+  ];
+  if (perSecurity)
+    return { tabs: [...base, { id: "t-detail", kind: "detail", title: sec, secId: sec }], groups: [], activeId: "t-today", layout: null, mru: ["t-today", "t-grid", "t-detail"], closed: [] };
+  return {
+    tabs: [
+      ...base,
+      { id: "t-hist", kind: "history", title: "Transaction History", secId: sec, groupId: "g-sec" },
+      { id: "t-detail", kind: "detail", title: "Detail Analysis", secId: sec, groupId: "g-sec" },
+      { id: "t-smf", kind: "smf", title: "Security Master", secId: sec, groupId: "g-sec" },
+    ],
+    groups: [{ id: "g-sec", name: sec, color: "blue", collapsed: false }],
+    activeId: "t-today",
+    layout: null,
+    mru: ["t-today", "t-grid", "t-detail", "t-hist", "t-smf"],
+    closed: [],
+  };
+}
+
+/** Layouts where a security has one tab and grids preview beside themselves. */
+const isPerSecurity = (m: NavMode) => m === "tabs" || m === "vertical";
 
 const TITLES: Record<ViewKind, string> = {
   start: "New tab",
@@ -68,7 +84,7 @@ const RIBBON_MODE_KEY = "keel.ribbon";
 type Toast = { msg: string; undo?: () => void } | null;
 
 export default function KeelShell() {
-  const { state, dispatch, open: openTab, focusedId: focusedTabId } = useWorkspace(INITIAL);
+  const { state, dispatch, open: openTab, focusedId: focusedTabId } = useWorkspace(() => initialWorkspace(isPerSecurity(initialNavMode())));
   const [rows, setRows] = useState<Transaction[]>(TRANSACTIONS);
   const [selection, setSelection] = useState<Record<string, Transaction[]>>({});
   const [notes, setNotes] = useState<Record<number, Note[]>>(NOTES_SAMPLE);
@@ -109,7 +125,8 @@ export default function KeelShell() {
   const [peek, setPeek] = useState<Peek | null>(null);
   const [peekFocused, setPeekFocused] = useState(true);
   const [peekExpanded, setPeekExpanded] = useState(false);
-  const [peekRatio, setPeekRatio] = useState(0.58);
+  /* Share of the width the panel takes: more as a layout of its own, less as a preview beside a grid. */
+  const [peekRatio, setPeekRatio] = useState(() => (initialNavMode() === "panel" ? 0.58 : 0.46));
   const [recent, setRecent] = useState<string[]>([]);
   const listed = useRef<Record<string, Transaction[]>>({});
   const showPeek = useCallback((p: Peek) => {
@@ -167,6 +184,19 @@ export default function KeelShell() {
   }, []);
   const layout = !inPanelMode && !compare && isLayoutVisible(state) ? state.layout : null;
   const geo = layout && geometry(layout);
+  /* One tab per security. A click on a grid row previews its security beside
+   * the grid; "Keep open" turns the preview into that security's tab. */
+  const perSecurity = isPerSecurity(navMode);
+  const activeTab = state.tabs.find((t) => t.id === state.activeId);
+  /** Grids preview on a row click (rather than change the linked panes). */
+  const previews = inPanelMode || (perSecurity && !layout && !compare);
+  const peekOn = !!peek && (inPanelMode || (previews && activeTab?.kind === "grid"));
+  /* A preview belongs to the grid it came from: leaving that tab closes it. */
+  const [peekHome, setPeekHome] = useState(state.activeId);
+  if (state.activeId !== peekHome) {
+    setPeekHome(state.activeId);
+    if (peek && !inPanelMode) setPeek(null);
+  }
   const tabById = (id: string | null) => state.tabs.find((t) => t.id === id);
   /** Panes that change when you click a row. */
   const linkedTabs = layout && sync.security ? leaves(layout.root).flatMap((p) => (!p.unlinked && tabById(p.tabId)?.secId ? [tabById(p.tabId)!] : [])) : [];
@@ -177,7 +207,7 @@ export default function KeelShell() {
     ? { id: "compare", kind: compare.kind, secId: compare.secIds[0], title: "Compare" }
     : inPanelMode
     ? ((peekFocused || peekExpanded ? peekTab : undefined) ?? baseTab)
-    : state.tabs.find((t) => t.id === focusedTabId);
+    : ((peekOn && peekFocused ? peekTab : undefined) ?? state.tabs.find((t) => t.id === focusedTabId));
   const focusedId = focused?.id ?? null;
   const focusedSelection = (focused && selection[focused.id]) ?? [];
 
@@ -209,27 +239,31 @@ export default function KeelShell() {
   }, []);
 
   const openFor = useCallback(
-    (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) => {
+    (kind: ViewKind, secId: string, opts?: { inSplit?: boolean; keep?: boolean }) => {
       if (inPanelMode) return showPeek({ kind: kind as PanelKind, secId, ta: null });
+      // Asked from inside the preview: another screen of that security stays in the preview.
+      if (peekOn && peek && peek.secId === secId && !opts?.keep && !opts?.inSplit) return showPeek({ ...peek, kind: kind as PanelKind });
       // Asking for another screen of a compared security keeps the comparison.
       if (compare?.secIds.includes(secId)) return setCompare({ ...compare, kind: kind as PanelKind });
       setCompare(null);
       // A linked pane of that kind changes security, rather than a new tab opening.
       if (!opts?.inSplit && linkedTabs.some((t) => t.kind === kind)) return dispatch({ type: "retarget", secId, focusKind: kind });
+      if (perSecurity) return open({ kind, secId, title: secId, perSecurity: true, inSplit: opts?.inSplit });
       open({ kind, secId, title: TITLES[kind], groupBySecurity: true, inSplit: opts?.inSplit });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [open, inPanelMode, showPeek, compare, state, sync.security],
+    [open, inPanelMode, showPeek, compare, state, sync.security, peek, peekOn, perSecurity],
   );
   const setNavMode = (m: NavMode) => {
     // Carry the security on screen over to the new layout.
     const active = state.tabs.find((t) => t.id === state.activeId);
     if (m === "panel" && !inPanelMode && active?.secId) showPeek({ kind: active.kind as PanelKind, secId: active.secId, ta: null });
     if (m !== "panel" && inPanelMode) {
-      if (peek) open({ kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind], groupBySecurity: true });
+      if (peek) open(isPerSecurity(m) ? { kind: peek.kind, secId: peek.secId, title: peek.secId, perSecurity: true } : { kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind], groupBySecurity: true });
       else if (baseTab) dispatch({ type: "activate", id: baseTab.id });
       closePeek();
     }
+    if (m !== "panel" && !inPanelMode) setPeek(null);
     setCompare(null);
     setNavModeRaw(m);
     localStorage.setItem(NAV_MODE_KEY, m);
@@ -237,7 +271,8 @@ export default function KeelShell() {
 
   /* Next or previous security in the list, skipping rows about the same one. */
   const stepPeek = (by: 1 | -1) => {
-    const list = (baseTab && listed.current[baseTab.id]) ?? [];
+    const home = inPanelMode ? baseTab : activeTab;
+    const list = (home && listed.current[home.id]) ?? [];
     if (!peek || !list.length) return;
     let i = list.findIndex((r) => (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta));
     if (i < 0) i = by === 1 ? -1 : list.length;
@@ -246,7 +281,7 @@ export default function KeelShell() {
     if (list[i]) showPeek({ secId: list[i].secId, kind: peek.kind, ta: list[i].ta });
   };
   useEffect(() => {
-    if (!inPanelMode || !peek || finding || menu) return;
+    if (!peekOn || finding || menu) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // Leave keys alone while typing, or while a menu or dialog is open.
@@ -258,6 +293,13 @@ export default function KeelShell() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+
+  /** Turn the preview into the security's tab. */
+  const keepPeek = () => {
+    if (!peek) return;
+    open({ kind: peek.kind, secId: peek.secId, title: peek.secId, perSecurity: true });
+    setPeek(null);
+  };
 
   const openGrid = useCallback(
     (name: string, opts?: { inSplit?: boolean }) => {
@@ -507,9 +549,9 @@ export default function KeelShell() {
             onNotify={notify}
             onCompare={inWorkbook ? startCompare : undefined}
             status={layout && sync.status ? { value: sharedStatus, onChange: setSharedStatus } : undefined}
-            onListed={inPanelMode || linkedTabs.length ? onListed : undefined}
-            isCurrent={(r) => (!inPanelMode ? linkedTabs.some((t) => t.secId === r.secId) : !!peek && (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta))}
-            onRow={(r) => !inPanelMode ? dispatch({ type: "retarget", secId: r.secId }) : showPeek({ secId: r.secId, kind: peek?.kind ?? "detail", ta: r.ta })}
+            onListed={previews || linkedTabs.length ? onListed : undefined}
+            isCurrent={(r) => (!previews ? linkedTabs.some((t) => t.secId === r.secId) : peekOn && !!peek && (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta))}
+            onRow={(r) => !previews ? dispatch({ type: "retarget", secId: r.secId }) : showPeek({ secId: r.secId, kind: peek?.kind ?? "detail", ta: r.ta })}
             notes={{
               byTa: notes,
               openTa: notesOpen[tab.id] ?? null,
@@ -665,6 +707,8 @@ export default function KeelShell() {
               {[...state.tabs, ...parkedTabs].map((tab) => {
                 const at = placeOf(tab.id);
                 const pane = at && at !== "full" ? at.pane : null;
+                /** A security's own tab, on its own: its screens switch inside it. */
+                const bar = perSecurity && !!tab.secId && at === "full";
                 return (
                   <section
                     key={tab.id}
@@ -672,8 +716,9 @@ export default function KeelShell() {
                     hidden={!at}
                     data-kind={tab.kind}
                     data-paned={pane ? "" : undefined}
+                    data-bar={bar ? "" : undefined}
                     onMouseDownCapture={() => {
-                      if (inPanelMode) setPeekFocused(false);
+                      if (peekOn) setPeekFocused(false);
                       if (pane && layout?.focus !== pane.id) dispatch({ type: "focusPane", paneId: pane.id });
                     }}
                     style={at && at !== "full" ? paneStyle(at.rect) : undefined}
@@ -689,6 +734,16 @@ export default function KeelShell() {
                         maximized={layout.maximized === pane.id}
                         linkable={sync.security}
                         onDragChange={setDragging}
+                      />
+                    )}
+                    {bar && (
+                      <SecurityBar
+                        tab={tab}
+                        onKind={(kind) => dispatch({ type: "setKind", id: tab.id, kind })}
+                        onBeside={() => {
+                          const next = SCREENS[(SCREENS.findIndex((x) => x.value === tab.kind) + 1) % SCREENS.length];
+                          dispatch({ type: "splitSheet", fromId: tab.id, kind: next.value, title: tab.title });
+                        }}
                       />
                     )}
                     <div key={tab.secId} className="relative min-h-0 flex-1">
@@ -723,7 +778,7 @@ export default function KeelShell() {
               )}
               {geo?.dividers.map((d) => <PaneDivider key={d.key} divider={d} area={area} dispatch={dispatch} />)}
 
-              {inPanelMode && peek && (
+              {peekOn && peek && (
                 <>
                   {!peekExpanded && (
                     <div
@@ -749,9 +804,11 @@ export default function KeelShell() {
                       onStep={stepPeek}
                       onPick={(secId) => showPeek({ secId, kind: peek.kind, ta: null })}
                       onExpand={() => setPeekExpanded((v) => !v)}
+                      onKeep={inPanelMode ? undefined : keepPeek}
                       onClose={closePeek}
                     >
-                      <div key={`${peek.secId}:${peek.kind}`} className="h-full">{peekTab && view(peekTab)}</div>
+                      {/* As a preview the panel header names the security, so the screen's own header steps aside. */}
+                      <div key={`${peek.secId}:${peek.kind}`} data-bar={inPanelMode ? undefined : ""} className="group/pane h-full">{peekTab && view(peekTab)}</div>
                     </SidePanel>
                   </aside>
                 </>

@@ -6,6 +6,7 @@ import { ChevronDown, Link2, Link2Off, Maximize2, Minimize2, Search, X } from "l
 import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { FAVOURITES, GRID_GROUPS, SHARED_GRIDS, SYSTEM_GRIDS, securityInfo, TRANSACTIONS } from "./data";
 import { leaves, moveDivider, PANE_GAP as GAP, paneStyle, type Divider, type Pane, type Rect, type Zone } from "./layout";
+import { SCREENS } from "./screens";
 import { GROUP_MIME, KIND_ICON, TAB_MIME } from "./tokens";
 import type { Tab, ViewKind } from "./types";
 import { Button } from "./ui";
@@ -58,7 +59,8 @@ export function PaneHeader({
   const [panel, setPanel] = useState<"view" | "security" | null>(null);
   const bar = useRef<HTMLDivElement>(null);
   const Icon = tab && KIND_ICON[tab.kind];
-  const name = tab ? tab.title : "Empty pane";
+  // A security's tab is named after the security, which the header shows anyway: name the screen.
+  const name = !tab ? "Empty pane" : tab.title === tab.secId ? (SCREENS.find((x) => x.value === tab.kind)?.label ?? tab.title) : tab.title;
   const toggle = (p: "view" | "security") => setPanel((cur) => (cur === p ? null : p));
 
   return (

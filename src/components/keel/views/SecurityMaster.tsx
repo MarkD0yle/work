@@ -74,9 +74,9 @@ export function SecurityMaster({ secId }: { secId: string }) {
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
-        <span className="text-neutral-500 group-data-paned/pane:hidden">Security master</span>
-        <ChevronRight size={13} className="text-neutral-300 group-data-paned/pane:hidden" />
-        <h2 className="font-mono text-[12px] font-medium text-neutral-900 group-data-paned/pane:hidden">{sec.secId}</h2>
+        <span className="text-neutral-500 group-data-paned/pane:hidden group-data-bar/pane:hidden">Security master</span>
+        <ChevronRight size={13} className="text-neutral-300 group-data-paned/pane:hidden group-data-bar/pane:hidden" />
+        <h2 className="font-mono text-[12px] font-medium text-neutral-900 group-data-paned/pane:hidden group-data-bar/pane:hidden">{sec.secId}</h2>
         <span className="truncate text-neutral-500">{sec.issuer} · Fixed income</span>
         {editing && <span className="bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Editing</span>}
         <span className="ml-auto" />

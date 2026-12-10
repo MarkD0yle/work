@@ -28,6 +28,9 @@ export type OpenSpec = {
   title: string;
   secId?: string;
   grid?: string;
+  /** One tab per security: reuse the security's tab, changing its screen, and
+   *  do not group. */
+  perSecurity?: boolean;
   /** Put the tab in a group named after the security (created if missing). */
   groupBySecurity?: boolean;
   /** Open beside the focused tab. */
@@ -55,6 +58,8 @@ type Action =
   | { type: "close"; id: string }
   | { type: "closeMany"; ids: string[] }
   | { type: "closeOthers"; id: string }
+  /** One tab per security: change the screen a security's tab shows, in place. */
+  | { type: "setKind"; id: string; kind: ViewKind }
   /** Show another screen of the same security, in the same pane. */
   | { type: "sheet"; fromId: string; kind: ViewKind; title: string }
   /** Show another screen of the same security, in split view. */
@@ -214,6 +219,9 @@ function reducer(s: WorkspaceState, a: Action): WorkspaceState {
       const existing = s.tabs.find((t) => keyOf(t) === keyOf(spec));
       const focused = focusedId(s);
       if (existing) return place(s, existing.id, spec);
+      // The security already has a tab: show the screen asked for in it.
+      const home = spec.perSecurity && spec.secId ? s.tabs.find((t) => t.secId === spec.secId) : undefined;
+      if (home) return place({ ...s, tabs: s.tabs.map((t) => (t.id === home.id ? { ...t, kind: spec.kind } : t)) }, home.id, spec);
       let groups = s.groups;
       let groupId: string | null = null;
       if (spec.groupBySecurity && spec.secId) {
@@ -246,6 +254,14 @@ function reducer(s: WorkspaceState, a: Action): WorkspaceState {
       const empty = focusedPane(s);
       if (empty && !empty.tabId) return reducer(next, { type: "dock", tabId: a.id, paneId: empty.id, zone: "center" });
       return { ...next, activeId: a.id, mru: touch(s.mru, a.id) };
+    }
+    case "setKind": {
+      const tab = s.tabs.find((t) => t.id === a.id);
+      if (!tab || tab.kind === a.kind) return s;
+      // If another tab already shows that screen, go to it rather than make a twin.
+      const twin = s.tabs.find((t) => t.id !== a.id && keyOf(t) === keyOf({ ...tab, kind: a.kind }));
+      if (twin) return reducer(s, { type: "activate", id: twin.id });
+      return { ...s, tabs: s.tabs.map((t) => (t.id === a.id ? { ...t, kind: a.kind } : t)) };
     }
     case "close":
       return removeTabs(s, new Set([a.id]));
@@ -492,8 +508,8 @@ function retarget(s: WorkspaceState, secId: string, paneId?: string, focusKind?:
   return showLayout(next, root, target ? target.id : s.layout.focus);
 }
 
-export function useWorkspace(initial: WorkspaceState) {
-  const [state, dispatch] = useReducer(reducer, initial);
+export function useWorkspace(initial: () => WorkspaceState) {
+  const [state, dispatch] = useReducer(reducer, null, initial);
   const focused = focusedId(state);
   const open = useCallback((spec: OpenSpec) => dispatch({ type: "open", spec }), []);
   return { state, dispatch, open, focusedId: focused };

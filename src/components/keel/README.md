@@ -149,6 +149,29 @@ there restyles every grid. What was changed to match Linear's lists:
 
 ## Tabs
 
+### One tab per security (default)
+
+In **Tabs** and **Vertical tabs**, the unit is the security, not the screen. Four securities are
+four tabs, where the older model made twelve.
+
+- **Preview first.** Click a grid row and its security shows in a panel beside the grid. Nothing
+  opens, so nothing needs closing. J / K step through the list, Esc closes, and the panel's switch
+  moves between Detail, History and Security.
+- **Keep open** in the panel turns the preview into a tab named after the security. Double-clicking
+  a row, or clicking its Sec ID, does the same in one step.
+- **Screens switch inside the tab.** A bar at the top of a security's tab names it once and holds the
+  Detail / History / Security switch. The tab's icon shows which screen it is on. Ribbon commands
+  such as Transaction History change the screen of the security's tab; they do not add a tab.
+- **Two screens of one security at once:** the button at the end of the bar shows the next screen
+  beside the current one, as a split. This is the one case that still makes a second tab.
+- **No automatic groups.** They existed to hold a security's three tabs together. Groups you make
+  yourself still work.
+- A preview belongs to the grid it came from, so changing tab closes it. With a layout of panes on
+  screen, a row click changes the linked panes as before.
+
+Spaces, Workbook and Side panel keep the older behaviour described below, for comparison.
+
+
 - **Groups.** Opening Detail Analysis, Transaction History or Security Master for a security puts
   the tab in a group named after that security. Click the group label to collapse it. Right-click
   to rename, recolour, ungroup or close.
@@ -269,7 +292,8 @@ Open it from **Home → Portfolios → New portfolio**. It opens as a tab with i
 | `layout.ts` | Layout tree, presets, saved layouts and sync settings |
 | `LayoutPicker.tsx`, `Panes.tsx` | Layout menu; pane headers, empty panes, dividers, drop targets |
 | `TabStrip.tsx` | Tabs, as a strip or a vertical list; context menus, drag and drop |
-| `Workbook.tsx`, `SidePanel.tsx` | The two alternatives to tabs |
+| `SecurityBar.tsx` | The bar and screen switch at the top of a security's tab |
+| `Workbook.tsx`, `SidePanel.tsx` | The two alternatives to tabs; the side panel is also the preview beside a grid |
 | `Compare.tsx` | Comparison of two to four securities |
 | `analysis.ts`, `screens.ts` | Detail Analysis sample figures; the screens each security has |
 | `spaceData.ts`, `Spaces.tsx` | Spaces: sample spaces; the switcher and pinned views |
@@ -286,8 +310,8 @@ Open it from **Home → Portfolios → New portfolio**. It opens as a tab with i
 
 ## Assumptions to test with users
 
-1. **Auto-grouping by security.** Chrome never groups tabs for you. Keel does, on the bet that
-   users work one security across several screens.
+1. **One tab per security, previewed first.** The bet is that most look-ups are "check and move
+   on", and that comparing two screens of one security is rare enough to live behind a split.
 2. **Settings as a read-only properties list** on Detail Analysis assumes most runs use defaults.
 3. **The "No price on file" warning** is an example of flagging data problems next to the figures
    they affect. The rule behind it needs input from accounting users.

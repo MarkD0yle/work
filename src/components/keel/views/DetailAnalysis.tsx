@@ -118,7 +118,7 @@ export function DetailAnalysis({
   return (
     <div className="@container h-full overflow-y-auto bg-white">
       {/* Breadcrumb header */}
-      <header className="sticky top-0 z-20 flex group-data-paned/pane:hidden h-11 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
+      <header className="sticky top-0 z-20 flex group-data-paned/pane:hidden group-data-bar/pane:hidden h-11 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
         <span className="text-neutral-500">Detail analysis</span>
         <ChevronRight size={13} className="text-neutral-300" />
         <span className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</span>

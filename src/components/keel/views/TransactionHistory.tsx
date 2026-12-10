@@ -94,7 +94,7 @@ export function TransactionHistory({ secId, bare }: { secId: string; bare?: bool
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      {!bare && <header className="flex group-data-paned/pane:hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
+      {!bare && <header className="flex group-data-paned/pane:hidden group-data-bar/pane:hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
         <span className="text-neutral-500">Transaction history</span>
         <ChevronRight size={13} className="text-neutral-300" />
         <h2 className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</h2>

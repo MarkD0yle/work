@@ -65,7 +65,7 @@ export function TransactionsGrid({
   title: string;
   rows: Transaction[];
   onSelectionChange: (rows: Transaction[]) => void;
-  onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) => void;
+  onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean; keep?: boolean }) => void;
   onPost: (rows: Transaction[]) => void;
   onReverse: (rows: Transaction[]) => void;
   onDelete: (rows: Transaction[]) => void;
@@ -216,7 +216,7 @@ export function TransactionsGrid({
         if (!preview || (e.target as HTMLElement).closest("button, input, a")) return;
         preview.onRow(row.original);
       },
-      onDoubleClick: (e) => !preview && onOpen("detail", row.original.secId, { inSplit: e.shiftKey }),
+      onDoubleClick: (e) => onOpen("detail", row.original.secId, { inSplit: e.shiftKey, keep: true }),
       "data-sec": row.original.secId,
       "data-ta": row.original.ta,
       sx: {
@@ -331,7 +331,7 @@ export function TransactionsGrid({
             Selected cash <Num v={selected.reduce((a, r) => a + r.settleCash, 0)} className="font-medium text-neutral-800" />
           </span>
         )}
-        <span className="ml-auto min-w-0 truncate">{preview ? "Click a row to see its security" : "Double-click a row to open Detail Analysis · ⇧ opens it in split view"}</span>
+        <span className="ml-auto min-w-0 truncate">{preview ? "Click a row to preview its security · double-click to keep it open" : "Double-click a row to open Detail Analysis · ⇧ opens it in split view"}</span>
       </div>
     ),
   });

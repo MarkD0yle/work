@@ -24,6 +24,7 @@ import { leaves, MAX_PANES, type LayoutNode, type Sync } from "./layout";
 import { LayoutButton, LayoutIcon } from "./LayoutPicker";
 import { PickedTabs } from "./Panes";
 import { HAS_SECTIONS } from "./sectionSlot";
+import { SCREENS } from "./screens";
 import { GROUP_COLORS, GROUP_MIME, KIND_ICON, TAB_MIME } from "./tokens";
 import { Menu, type MenuItem } from "./ui";
 import type { Dispatch, WorkspaceState } from "./useWorkspace";
@@ -429,7 +430,7 @@ function TabItem({
       tabIndex={0}
       draggable
       data-tab={tab.id}
-      title={tab.secId ? `${tab.title} · ${tab.secId}` : tab.title}
+      title={!tab.secId ? tab.title : tab.title !== tab.secId ? `${tab.title} · ${tab.secId}` : `${tab.secId} · ${SCREENS.find((x) => x.value === tab.kind)?.label ?? ""}`}
       onClick={onActivate}
       onAuxClick={(e) => e.button === 1 && onClose()}
       onKeyDown={(e) => {
@@ -469,7 +470,8 @@ function TabItem({
         <span className="min-w-0 flex-1 truncate">
           {/* Inside its security's group the ID would only repeat the group's name. */}
           {tab.secId && group?.name !== tab.secId && <span className="font-mono text-[12px]">{tab.secId} </span>}
-          {tab.title}
+          {/* One tab per security: the tab is named after the security alone. */}
+          {tab.title !== tab.secId && tab.title}
         </span>
       )}
       {!compact && tab.pinned && <Pin size={12} className="mr-1 shrink-0 text-neutral-400" aria-label="Pinned" />}
