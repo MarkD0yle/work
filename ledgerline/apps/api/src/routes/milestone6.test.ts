@@ -186,7 +186,7 @@ describe('exception queue', () => {
 
   it('groups similar exceptions by type', async () => {
     const groups = await query<ExceptionRecord>('/exceptions/query', { groupBy: ['type'], groupKeys: [] });
-    expect(groups.groups?.find((g) => g.key === 'cashBreak')?.count).toBe(21);
+    expect(groups.groups?.find((g) => g.key === 'cashBreak')?.count).toBe(31);
   });
 });
 

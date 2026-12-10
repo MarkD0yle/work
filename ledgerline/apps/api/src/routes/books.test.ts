@@ -180,6 +180,17 @@ describe('cash', () => {
     );
   });
 
+  it('only receipts go unapplied and only wires stay outstanding', () => {
+    const byStatus = (status: string) =>
+      (
+        db.$client
+          .prepare('SELECT DISTINCT type FROM cash_activity WHERE status = ? ORDER BY type')
+          .all(status) as { type: string }[]
+      ).map((r) => r.type);
+    expect(byStatus('unapplied')).toEqual(['receipt']);
+    expect(byStatus('outstanding')).toEqual(['wire']);
+  });
+
   it('groups by bank account on the server', async () => {
     const res = await rows<CashRow>('/cash/query', { groupBy: ['bankAccount'] });
     expect(res.groups?.length).toBeGreaterThan(1);
