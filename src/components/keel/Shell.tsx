@@ -59,7 +59,7 @@ export default function KeelShell() {
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [ribbonMode, setRibbonModeRaw] = useState<RibbonMode>(() => {
     const saved = localStorage.getItem(RIBBON_MODE_KEY);
-    return saved === "classic" || saved === "compact" || saved === "line" ? saved : "line";
+    return saved === "classic" || saved === "compact" || saved === "line" ? saved : "classic";
   });
   const setRibbonMode = (m: RibbonMode) => {
     setRibbonModeRaw(m);

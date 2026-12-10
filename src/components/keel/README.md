@@ -43,9 +43,9 @@ The user picks a layout from the button beside the collapse arrow. The choice is
 
 | Layout | Height | What you see |
 | --- | --- | --- |
-| **Classic** | 92px | Large buttons, stacks of three small commands, group names underneath. Closest to the legacy ribbon |
+| **Classic** (default) | 92px | Large buttons, stacks of three small commands, group names underneath. Closest to the legacy ribbon |
 | **Compact** | 64px | Every command as a small icon-and-label button, in two rows. Nothing folded away |
-| **Single line** (default) | 44px | One row. Related commands fold into one dropdown per set |
+| **Single line** | 44px | One row. Related commands fold into one dropdown per set |
 
 The commands, their order and their groups are identical in all three. Only density changes, so
 moving between layouts does not move anything.
