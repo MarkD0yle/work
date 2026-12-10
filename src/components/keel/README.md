@@ -1,0 +1,97 @@
+# Keel — fund accounting workspace prototype
+
+A ribbon-and-tabs accounting workspace, styled after Linear. Page: `src/pages/keel.tsx`.
+All names, identifiers and figures are sample data.
+
+The brief: keep the ribbon, the views sidebar and tabs; use Material React Table for grids; make
+the interface minimal so attention goes to the work and the next action.
+
+## Linear references (Mobbin)
+
+| Pattern taken | Where it is used | Reference |
+| --- | --- | --- |
+| Grey canvas, borderless sidebar, one white work panel | `Shell.tsx` | [Issue list](https://mobbin.com/screens/46088879-314c-405c-88b5-eb7820c05efb) |
+| Workspace switcher, section headers with a caret, soft grey active row | `Sidebar.tsx` | [Issue list](https://mobbin.com/screens/46088879-314c-405c-88b5-eb7820c05efb) |
+| Pill tabs for views and filters | Ribbon tabs, tab strip, grid filters | [Active view](https://mobbin.com/screens/ab156146-c1ab-4b76-bba9-a4775ec49f79) |
+| Breadcrumb view header | Every screen | [Saved view](https://mobbin.com/screens/b230cf2f-37bf-4621-8aab-e50003d63813) |
+| Status as a circle icon, quiet mono IDs | Transactions grid | [Issue list](https://mobbin.com/screens/0ac97560-1aef-4907-a356-8c18c749437b) |
+| Floating selection bar | Transactions grid | [Multi-select](https://mobbin.com/screens/980af8d9-c125-4164-90ed-727692cd6946) |
+| Properties rail beside the content | Detail Analysis | [Issue detail](https://mobbin.com/screens/d0f8ebba-34b7-469c-a708-1069e55a3e02), [Project](https://mobbin.com/screens/f63720fa-32c2-42da-aa5a-9c8d2083053d) |
+| White toast, bottom right, with Undo | `Shell.tsx` | [Issue created](https://mobbin.com/screens/ab156146-c1ab-4b76-bba9-a4775ec49f79) |
+| Search across everything | Quick find (Ctrl/Cmd K) | [Search](https://mobbin.com/screens/a2f96ae5-202c-4747-a959-d33d7e5c0f72) |
+
+One deliberate difference: Linear rounds its corners. This repo's rule is square corners, so Keel
+keeps them square.
+
+## Design rules
+
+- **One accent colour** (indigo `#5e6ad2`). It marks the primary action, focus and links on hover.
+- **Colour means state.** Indigo check = posted, amber dashed circle = needs action, grey = deleted,
+  red = negative or destructive.
+- **Selection and active rows are grey**, not coloured.
+- **One primary action per screen:** Post (grid), Run analysis (Detail Analysis), Modify (Security
+  master), Run (history).
+- **13px type.** Numbers are right-aligned with tabular figures. Zero is muted. Empty shows "—".
+
+## Ribbon
+
+Same tabs, groups and commands as a classic ribbon. Tabs are pills on the canvas; commands sit in
+one white panel. A contextual tab (indigo) opens for the focused screen. Commands are disabled
+until they can act. The chevron collapses the ribbon to its tab row.
+
+## Tabs
+
+- **Groups.** Opening Detail Analysis, Transaction History or Security Master for a security puts
+  the tab in a group named after that security. Click the group label to collapse it. Right-click
+  to rename, recolour, ungroup or close.
+- **Split view.** Three ways in: the Split view button, a tab's right-click menu, or drag a tab onto
+  the right side of the workspace. Shift-click a Sec ID or a sidebar view opens it beside the
+  current tab. Drag the divider to resize; double-click it to reset.
+- **Focus.** In split view the pane with the indigo top line has focus. The ribbon follows it.
+- Also: drag to reorder, pin, close others, tab search.
+
+## New portfolio
+
+Open it from **Home → Portfolios → New portfolio**. It opens as a tab with its own contextual ribbon tab.
+
+- **One primary action.** Save portfolio is pinned to the bottom. Next to it is a live count of the
+  required fields still missing; clicking it jumps to them.
+- **Required fields first.** All seven required fields sit in Portfolio detail. Three are pre-filled.
+  The other sections are optional and start with defaults.
+- **Locked sections explain themselves.** Mutual funds and Investor unlock when Type changes.
+- **Errors appear next to the field**, after the first Save attempt, not in a dialog.
+- **Lists start empty with an Add button** (divisions, segments, STIF elections, contacts) instead
+  of blank grids.
+- **Cancel asks before discarding** only when something was entered.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `Shell.tsx` | Frame, ribbon wiring, split panes, toast |
+| `useWorkspace.ts` | Tab, group and split state (reducer) |
+| `TabStrip.tsx` | Tab strip, context menus, drag and drop |
+| `Ribbon.tsx`, `ribbonData.ts` | Ribbon component and its content |
+| `Sidebar.tsx` | Views sidebar |
+| `QuickFind.tsx` | Search palette |
+| `views/` | Transactions grid, Detail Analysis, Security master, Transaction History, New portfolio, new-tab page |
+| `tokens.ts`, `ui.tsx` | Tokens, MUI theme, Material React Table defaults, primitives |
+| `data.ts` | Sample data |
+
+## Assumptions to test with users
+
+1. **Auto-grouping by security.** Chrome never groups tabs for you. Keel does, on the bet that
+   users work one security across several screens.
+2. **Settings as a read-only properties list** on Detail Analysis assumes most runs use defaults.
+3. **The "No price on file" warning** is an example of flagging data problems next to the figures
+   they affect. The rule behind it needs input from accounting users.
+4. **Status pill filters** assume "Not posted" is the most common reason to open the grid.
+5. **A ribbon inside a Linear-style frame.** Linear has no ribbon; it relies on the command menu.
+   The ribbon is the heaviest element on screen. Test whether users keep it collapsed.
+
+6. **Seven required fields on one section.** The set-up screen assumes the other ten sections can
+   wait until after the first save. Check this with the team that on-boards portfolios.
+
+Only the Security master detail and Payment sections are built in full. On New portfolio, Mutual
+funds and Investor are placeholders, and Save does not add the portfolio to the sample data. Ribbon
+commands outside the five screens show a "not part of the prototype" message.
