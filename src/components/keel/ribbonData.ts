@@ -3,18 +3,19 @@
 
 import {
   AppWindow, ArrowLeftRight, Banknote, BookOpen, Boxes, Building2, Calculator, CalendarDays, ChartLine,
-  CircleCheck, ClipboardCheck, Clock, Coins, Columns3, Copy, Download,
-  Eye, FileChartColumn, FilePlus2, FileSearch, FileText, Filter, FolderOpen, Gauge, Globe, History, Landmark,
-  LayoutTemplate, Layers, LifeBuoy, ListFilter, Lock, Percent, Printer, Receipt, RefreshCw, Repeat, Save,
+  CircleCheck, ClipboardCheck, Clock, Coins, Copy, Download,
+  Eye, FileChartColumn, FilePlus2, FileSearch, FileText, FolderOpen, Gauge, Globe, History, Landmark,
+  LayoutTemplate, Layers, LifeBuoy, ListFilter, Lock, Percent, Printer, Receipt, Repeat, 
   ScanSearch, Scale, Search, Settings2, ShieldCheck, StickyNote, Tags, Trash2, TrendingUp, Undo2, User,
-  Users, Wallet, Workflow, Expand,
+  Users, Wallet, Workflow, Expand, Ellipsis,
   type LucideIcon,
 } from "lucide-react";
 import type { ViewKind } from "./types";
 
 export type Cmd = { id: string; label: string; icon: LucideIcon; menu?: boolean; primary?: boolean };
-type Toggle = { id: string; label: string; toggle: true };
-type Stack = { stack: (Cmd | Toggle)[] };
+export type Toggle = { id: string; label: string; toggle: true };
+/** A set of related commands shown as one dropdown button. */
+export type Stack = { label: string; icon: LucideIcon; stack: (Cmd | Toggle)[] };
 type Item = Cmd | Stack;
 type Group = { label: string; items: Item[] };
 
@@ -29,8 +30,8 @@ export const TABS: Record<string, Group[]> = {
       items: [
         c("portfolios", "Portfolios", FolderOpen, { menu: true }),
         c("issuers", "Issuers", Building2, { menu: true }),
-        { stack: [c("view-smf", "View Security master", FileSearch), c("new-smf", "New Security master", FilePlus2, { menu: true }), c("smf-templates", "Security master Templates", LayoutTemplate)] },
-        { stack: [c("view-ta", "View transaction", Receipt), c("new-ta", "New transaction", FilePlus2, { menu: true })] },
+        { label: "Security master", icon: FileSearch, stack: [c("view-smf", "View Security master", FileSearch), c("new-smf", "New Security master", FilePlus2, { menu: true }), c("smf-templates", "Security master Templates", LayoutTemplate)] },
+        { label: "Transaction", icon: Receipt, stack: [c("view-ta", "View transaction", Receipt), c("new-ta", "New transaction", FilePlus2, { menu: true })] },
         c("new-report", "New Report Definition", FileChartColumn),
       ],
     },
@@ -50,8 +51,8 @@ export const TABS: Record<string, Group[]> = {
     {
       label: "Security master",
       items: [
-        { stack: [c("view-smf", "View Security master", FileSearch), c("new-smf", "New Security master", FilePlus2, { menu: true }), c("smf-templates", "Security master Templates", LayoutTemplate)] },
-        { stack: [c("issue-class", "Issue Classifications", Tags, { menu: true }), c("secid-types", "Sec ID Types", Tags), c("load-security", "Load Security", Download)] },
+        { label: "Security master", icon: FileSearch, stack: [c("view-smf", "View Security master", FileSearch), c("new-smf", "New Security master", FilePlus2, { menu: true }), c("smf-templates", "Security master Templates", LayoutTemplate)] },
+        { label: "Classifications", icon: Tags, stack: [c("issue-class", "Issue Classifications", Tags, { menu: true }), c("secid-types", "Sec ID Types", Tags), c("load-security", "Load Security", Download)] },
       ],
     },
     { label: "Issuer", items: [c("issuers", "Issuers", Building2, { menu: true }), c("issuer-class", "Issuer Classifications", Layers, { menu: true })] },
@@ -60,14 +61,14 @@ export const TABS: Record<string, Group[]> = {
     {
       label: "Private Placements / Bank Loan",
       items: [
-        { stack: [c("commitments", "Commitments", ClipboardCheck, { menu: true }), c("credit-shelf", "Credit Shelf", BookOpen, { menu: true })] },
-        { stack: [c("fee-income", "Fee Income Setup", Coins), c("bank-loan", "Bank Loan Deal", Landmark, { menu: true })] },
+        { label: "Commitments", icon: ClipboardCheck, stack: [c("commitments", "Commitments", ClipboardCheck, { menu: true }), c("credit-shelf", "Credit Shelf", BookOpen, { menu: true })] },
+        { label: "Fees and loans", icon: Coins, stack: [c("fee-income", "Fee Income Setup", Coins), c("bank-loan", "Bank Loan Deal", Landmark, { menu: true })] },
       ],
     },
     {
       label: "Reference Data",
       items: [
-        { stack: [c("inflation", "Inflation Index Methods", Gauge), c("settlement", "Settlement Methods", Workflow), c("exchanges", "Exchanges", Globe)] },
+        { label: "Reference data", icon: Globe, stack: [c("inflation", "Inflation Index Methods", Gauge), c("settlement", "Settlement Methods", Workflow), c("exchanges", "Exchanges", Globe)] },
         c("futures", "Futures Symbols", Boxes),
       ],
     },
@@ -100,41 +101,32 @@ export const TABS: Record<string, Group[]> = {
 
 /* Contextual tabs — one per screen type. */
 export const CONTEXT: Partial<Record<ViewKind, { label: string; groups: Group[] }>> = {
+  /* The table owns everything about itself (refresh, export, columns,
+   * filters, saved views), so the ribbon keeps only what acts on records. */
   grid: {
     label: "Securities Transactions",
     groups: [
-      { label: "Grid", items: [{ stack: [c("refresh", "Refresh", RefreshCw), c("print", "Print", Printer), c("export", "Export", Download)] }] },
-      {
-        label: "Customize",
-        items: [
-          c("layout", "Layout", Columns3),
-          c("search", "Search", Filter),
-          c("private-search", "Private Searches", Lock, { menu: true }),
-          c("public-search", "Public Searches", Users, { menu: true }),
-          c("save-grid", "Save Grid Settings", Save, { menu: true }),
-        ],
-      },
       {
         label: "Transaction",
         items: [
           c("post", "Post", CircleCheck, { primary: true }),
-          { stack: [c("reverse", "Reverse", Undo2), c("delete", "Delete", Trash2), c("pending-delete", "Pending Delete", Clock)] },
-          { stack: [c("view-ta", "View transaction", Receipt), c("review", "Review Status", Eye, { menu: true }), c("block", "Block transaction", Layers)] },
-          { stack: [c("view-smf", "Security master", FileSearch, { menu: true }), c("issuer", "Issuer", Building2, { menu: true }), c("view-portfolio", "View Portfolio", FolderOpen)] },
+          c("reverse", "Reverse", Undo2),
+          c("delete", "Delete", Trash2),
+          { label: "More", icon: Ellipsis, stack: [c("view-ta", "View transaction", Receipt), c("review", "Review status", Eye), c("block", "Block transaction", Layers), c("pending-delete", "Pending delete", Clock), c("notes", "Notes", StickyNote)] },
         ],
       },
       {
         label: "Position Analysis",
-        items: [c("cross-ref", "Cross Reference", ArrowLeftRight), c("history", "Transaction History", History, { menu: true }), c("detail", "Detail Analysis", ScanSearch)],
+        items: [c("detail", "Detail Analysis", ScanSearch), c("history", "Transaction History", History), c("cross-ref", "Cross Reference", ArrowLeftRight)],
       },
-      { label: "Notes", items: [c("notes", "Notes", StickyNote)] },
+      { label: "Open", items: [{ label: "Open", icon: FolderOpen, stack: [c("view-smf", "Security master", FileSearch), c("issuer", "Issuer", Building2), c("view-portfolio", "Portfolio", FolderOpen)] }] },
     ],
   },
   detail: {
     label: "Detail Analysis",
     groups: [
       { label: "Display", items: [c("print", "Print", Printer), c("expander", "Expander", Expand, { menu: true })] },
-      { label: "Show", items: [{ stack: [t("unrealized", "Unrealized Gain/Loss"), t("impairment", "Impairment Allowance"), t("analysisInfo", "Analysis Information")] }] },
+      { label: "Show", items: [{ label: "Show", icon: Eye, stack: [t("unrealized", "Unrealized Gain/Loss"), t("impairment", "Impairment Allowance"), t("analysisInfo", "Analysis Information")] }] },
       { label: "Related", items: [c("view-smf", "View Security master", FileSearch), c("history", "Transaction History", History)] },
       { label: "Tools", items: [c("calculators", "Calculators", Calculator, { menu: true }), c("projectors", "Projectors", TrendingUp, { menu: true })] },
     ],
@@ -157,12 +149,16 @@ export const CONTEXT: Partial<Record<ViewKind, { label: string; groups: Group[] 
       {
         label: "Fixed Income",
         items: [
-          c("tiered", "Tiered Cash Flows", Layers),
-          { stack: [c("ext-cf", "External Cash Flows", Download), c("prepay-assump", "Prepayment Assumptions", TrendingUp), c("prepay-types", "Prepayment Types", Tags)] },
-          c("prepayment", "Prepayment", Gauge),
-          c("impaired-cf", "Impaired Cash Flow Assumptions", ShieldCheck),
-          c("cf-freeze", "Cash Flow Assumptions Freeze Dates", CalendarDays),
-          c("overcoll", "Overcollateralization Percentages", Percent),
+          {
+            label: "Fixed income",
+            icon: Layers,
+            stack: [
+              c("tiered", "Tiered cash flows", Layers), c("ext-cf", "External cash flows", Download),
+              c("prepayment", "Prepayment", Gauge), c("prepay-assump", "Prepayment assumptions", TrendingUp), c("prepay-types", "Prepayment types", Tags),
+              c("impaired-cf", "Impaired cash flow assumptions", ShieldCheck), c("cf-freeze", "Cash flow assumption freeze dates", CalendarDays),
+              c("overcoll", "Overcollateralization percentages", Percent),
+            ],
+          },
         ],
       },
       { label: "Tools", items: [c("calculators", "Calculators", Calculator, { menu: true }), c("projectors", "Projectors", TrendingUp, { menu: true })] },
@@ -184,9 +180,15 @@ export const CONTEXT: Partial<Record<ViewKind, { label: string; groups: Group[] 
       {
         label: "Mutual Funds",
         items: [
-          { stack: [c("pool", "Pool", Boxes), c("reinvestment", "Reinvestment", Repeat), c("shares", "Shares", Coins)] },
-          { stack: [c("expense-budget", "Expense Budgeting", Wallet), c("expense-cap", "Expense Cap", Gauge), c("nav-init", "NAV Initialization", CalendarDays)] },
-          c("calc-nav", "Calculate NAV", Calculator),
+          {
+            label: "Mutual funds",
+            icon: Boxes,
+            stack: [
+              c("pool", "Pool", Boxes), c("reinvestment", "Reinvestment", Repeat), c("shares", "Shares", Coins),
+              c("expense-budget", "Expense budgeting", Wallet), c("expense-cap", "Expense cap", Gauge),
+              c("nav-init", "NAV initialization", CalendarDays), c("calc-nav", "Calculate NAV", Calculator),
+            ],
+          },
         ],
       },
       { label: "Identifiers", items: [c("lei", "Legal Entity Identifier", Globe)] },
@@ -197,7 +199,7 @@ export const CONTEXT: Partial<Record<ViewKind, { label: string; groups: Group[] 
     label: "Transaction History",
     groups: [
       { label: "Display", items: [c("print", "Print", Printer), c("expander", "Expander", Expand, { menu: true })] },
-      { label: "Show", items: [{ stack: [t("realized", "Realized Gain/Loss"), t("acctValues", "Accounting Values"), t("settledCash", "Settled Cash")] }] },
+      { label: "Show", items: [{ label: "Show", icon: Eye, stack: [t("realized", "Realized Gain/Loss"), t("acctValues", "Accounting Values"), t("settledCash", "Settled Cash")] }] },
       { label: "Transaction", items: [c("view-ta", "View transaction", Receipt), c("reverse", "Reverse", Undo2, { menu: true })] },
       { label: "Related", items: [c("view-smf", "View Security master", FileSearch), c("detail", "Detail Analysis", ScanSearch), c("accrued", "Accrued Income", Calculator)] },
     ],

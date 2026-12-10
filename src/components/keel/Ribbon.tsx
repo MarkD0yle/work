@@ -1,20 +1,24 @@
 /* Keel — the ribbon.
  *
- * Kept because users already know where things live. Styled after Linear:
- * the tabs are quiet pills on the canvas and the commands sit in one white
- * panel. What changed:
- * - One quiet icon style instead of full-colour clip art, so nothing competes
- *   with the primary action.
+ * Kept because users already know where things live: the same tabs, the same
+ * groups, the same order. Restyled the way Linear treats a toolbar:
+ * - One slim row of text-first commands (44px, was 92px). No big icons and no
+ *   three-row stacks, so the grid gets the height back.
+ * - Related commands fold into one dropdown per set instead of a stack.
+ * - Groups are split by a hairline. Their names are kept for screen readers
+ *   and tooltips but no longer take a row of their own.
  * - The contextual tab (indigo, far right) opens by itself when a screen gets
- *   focus, as in Office, and shows only that screen's commands.
- * - Commands are disabled until they can act (Post, Reverse and Delete need a
- *   selection), so the ribbon shows what you can do now.
- * - The ribbon can collapse to a single row of tabs to give the grid room. */
+ *   focus and shows only that screen's commands.
+ * - Commands are disabled until they can act, and the one primary action per
+ *   screen is the only filled button.
+ * - Anything a table can do for itself lives on the table, not here.
+ * - The ribbon can still collapse to the tab row. */
 
 import clsx from "clsx";
-import { ChevronDown, ChevronUp } from "lucide-react";
-import { useState, type MouseEvent, type ReactNode } from "react";
-import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd } from "./ribbonData";
+import { Check, ChevronDown, ChevronsRight, ChevronUp } from "lucide-react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type Stack } from "./ribbonData";
+import { Menu, type MenuItem } from "./ui";
 import type { ViewKind } from "./types";
 
 type Props = {
@@ -41,7 +45,59 @@ export function Ribbon({
   const CTX_KEY = RIBBON_CONTEXT_KEY;
   const groups = selected === CTX_KEY && ctx ? ctx.groups : TABS[selected] ?? TABS.Home;
   const [peek, setPeek] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const showBody = !collapsed || peek;
+
+  /* Groups that do not fit move into an overflow menu, so no command is
+   * ever cut off by a narrow window or a split view. */
+  const body = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(99);
+  useEffect(() => {
+    const el = body.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const kids = [...el.querySelectorAll<HTMLElement>("[data-group]")];
+      const last = kids[kids.length - 1];
+      const max = el.clientWidth;
+      if (!last || last.offsetLeft + last.offsetWidth <= max) return setFit(99);
+      setFit(kids.filter((k) => k.offsetLeft + k.offsetWidth <= max - 40).length);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [selected, context, showBody]);
+
+  const cmdItem = (x: Cmd, el: HTMLElement): MenuItem => ({
+    label: x.label,
+    icon: <x.icon size={14} strokeWidth={1.7} />,
+    disabled: isDisabled(x.id),
+    onSelect: () => onCommand(x.id, el),
+  });
+  const openOverflow = (el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    const items: MenuItem[] = [];
+    groups.slice(fit).forEach((g) => {
+      items.push({ kind: "label", label: g.label });
+      g.items.forEach((it) => {
+        if ("stack" in it) it.stack.forEach((x) => !("toggle" in x) && items.push(cmdItem(x, el)));
+        else items.push(cmdItem(it, el));
+      });
+    });
+    setMenu({ x: r.right - 240, y: r.bottom + 4, items });
+  };
+
+  const stackDisabled = (st: Stack) => st.stack.every((x) => !("toggle" in x) && isDisabled(x.id));
+  const openStack = (st: Stack, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setMenu({
+      x: r.left,
+      y: r.bottom + 4,
+      items: st.stack.map((x): MenuItem =>
+        "toggle" in x
+          ? { label: x.label, icon: toggles[x.id] ? <Check size={14} className="text-[#5e6ad2]" /> : undefined, onSelect: () => onToggle(x.id) }
+          : cmdItem(x, el),
+      ),
+    });
+  };
 
   return (
     <div className="relative z-20 shrink-0" onMouseLeave={() => setPeek(false)}>
@@ -95,36 +151,55 @@ export function Ribbon({
       {/* Command body */}
       {showBody && (
         <div
+          ref={body}
           role="tabpanel"
           className={clsx(
-            "mt-2 flex h-[92px] items-stretch overflow-x-auto border border-neutral-200 bg-white px-2",
+            "relative mt-2 flex h-11 items-center overflow-hidden border border-neutral-200 bg-white px-1",
             collapsed && "absolute inset-x-0 top-8 shadow-lg shadow-neutral-900/10",
           )}
         >
           {groups.map((g, gi) => (
-            <div key={g.label} className={clsx("flex shrink-0 flex-col", gi > 0 && "border-l border-neutral-100")}>
-              <div className="flex flex-1 items-start gap-0.5 px-1.5 pt-1.5">
-                {g.items.map((it, i) =>
-                  "stack" in it ? (
-                    <div key={i} className="flex flex-col">
-                      {it.stack.map((s) =>
-                        "toggle" in s ? (
-                          <SmallToggle key={s.id} label={s.label} checked={!!toggles[s.id]} onChange={() => onToggle(s.id)} />
-                        ) : (
-                          <SmallCmd key={s.id} cmd={s} disabled={isDisabled(s.id)} onClick={(e) => onCommand(s.id, e.currentTarget)} />
-                        ),
-                      )}
-                    </div>
-                  ) : (
-                    <LargeCmd key={it.id} cmd={it} disabled={isDisabled(it.id)} onClick={(e) => onCommand(it.id, e.currentTarget)} />
-                  ),
-                )}
-              </div>
-              <div className="pb-1 text-center text-[10.5px] text-neutral-400">{g.label}</div>
+            <div
+              key={g.label}
+              data-group
+              role="group"
+              aria-label={g.label}
+              inert={gi >= fit}
+              className={clsx("flex shrink-0 items-center gap-0.5 px-1.5", gi > 0 && "border-l border-neutral-200", gi >= fit && "invisible")}
+            >
+              {g.items.map((it) =>
+                "stack" in it ? (
+                  <CmdButton key={it.label} label={it.label} icon={it.icon} menu group={g.label} disabled={stackDisabled(it)} onClick={(e) => openStack(it, e.currentTarget)} />
+                ) : (
+                  <CmdButton
+                    key={it.id}
+                    label={it.label}
+                    icon={it.icon}
+                    menu={it.menu}
+                    primary={it.primary}
+                    group={g.label}
+                    disabled={isDisabled(it.id)}
+                    onClick={(e) => onCommand(it.id, e.currentTarget)}
+                  />
+                ),
+              )}
             </div>
           ))}
+          {fit < groups.length && (
+            <button
+              type="button"
+              aria-label="More commands"
+              title="More commands"
+              aria-haspopup="menu"
+              onClick={(e) => openOverflow(e.currentTarget)}
+              className="absolute inset-y-0 right-0 flex w-9 items-center justify-center border-l border-neutral-200 bg-white text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950"
+            >
+              <ChevronsRight size={15} />
+            </button>
+          )}
         </div>
       )}
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   );
 }
@@ -150,58 +225,36 @@ function RibbonTab({ active, contextual, onClick, children }: { active: boolean;
   );
 }
 
-function LargeCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const Icon = cmd.icon;
+function CmdButton({
+  label, icon: Icon, menu, primary, group, disabled, onClick,
+}: {
+  label: string;
+  icon: Cmd["icon"];
+  menu?: boolean;
+  primary?: boolean;
+  group: string;
+  disabled: boolean;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
+}) {
   return (
     <button
       type="button"
       disabled={disabled}
       onClick={onClick}
-      title={cmd.label}
+      title={group === label ? label : `${label} · ${group}`}
+      aria-haspopup={menu ? "menu" : undefined}
       className={clsx(
-        "group flex h-[58px] min-w-[60px] max-w-[116px] flex-col items-center justify-start gap-1 px-1 pt-1.5 text-center transition-colors",
+        "flex h-7 shrink-0 items-center gap-1.5 px-2 text-[12.5px] whitespace-nowrap transition-colors",
+        "focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#5e6ad2]",
         "disabled:cursor-not-allowed disabled:opacity-35",
-        cmd.primary && !disabled ? "text-[#5e6ad2] hover:bg-[#f3f4fd]" : "text-neutral-700 hover:bg-neutral-100",
+        primary && !disabled
+          ? "bg-[#5e6ad2] font-medium text-white hover:bg-[#4a55b8]"
+          : "text-neutral-700 hover:bg-neutral-100 hover:text-neutral-950 disabled:hover:bg-transparent",
       )}
     >
-      <span
-        className={clsx(
-          "flex h-7 w-7 items-center justify-center",
-          cmd.primary && !disabled && "bg-[#5e6ad2] text-white group-hover:bg-[#4a55b8]",
-        )}
-      >
-        <Icon size={cmd.primary ? 16 : 19} strokeWidth={1.6} />
-      </span>
-      <span className="line-clamp-2 max-w-[108px] text-[11px] leading-[1.15]">
-        {cmd.label}
-        {cmd.menu && <ChevronDown size={10} className="ml-0.5 inline align-[-1px] text-neutral-400" />}
-      </span>
-    </button>
-  );
-}
-
-function SmallCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  const Icon = cmd.icon;
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className="flex h-[22px] items-center gap-1.5 px-1.5 text-[12px] whitespace-nowrap text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent"
-    >
-      <Icon size={14} strokeWidth={1.6} className="text-neutral-500" />
-      {cmd.label}
-      {cmd.menu && <ChevronDown size={10} className="text-neutral-400" />}
-    </button>
-  );
-}
-
-function SmallToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: () => void }) {
-  return (
-    <label className="flex h-[22px] cursor-pointer items-center gap-2 px-1.5 text-[12px] whitespace-nowrap text-neutral-700 hover:bg-neutral-100">
-      <input type="checkbox" checked={checked} onChange={onChange} className="h-3.5 w-3.5 accent-[#5e6ad2]" />
+      <Icon size={15} strokeWidth={1.7} className={primary && !disabled ? "text-white" : "text-neutral-500"} />
       {label}
-    </label>
+      {menu && <ChevronDown size={11} className="-mr-0.5 text-neutral-400" />}
+    </button>
   );
 }
-

@@ -35,9 +35,30 @@ keeps them square.
 
 ## Ribbon
 
-Same tabs, groups and commands as a classic ribbon. Tabs are pills on the canvas; commands sit in
-one white panel. A contextual tab (indigo) opens for the focused screen. Commands are disabled
-until they can act. The chevron collapses the ribbon to its tab row.
+Kept for the mental model: same tabs, same groups, same order. Restyled as Linear would treat a
+toolbar.
+
+- **One slim row** of text-first commands: 44px tall, down from 92px. No large icons, no stacks.
+- **Related commands fold into one dropdown** (for example "Security master", "Fixed income").
+- **Groups are split by a hairline.** Group names stay as tooltips and for screen readers.
+- **One filled button per screen** for the primary action (Post on the grid).
+- **Nothing is cut off.** Groups that do not fit move into an overflow menu on the right.
+- **Contextual tab** opens by itself when a screen gets focus. Commands are disabled until they can act.
+- The ribbon can still collapse to the tab row.
+
+### What moved from the ribbon to the table
+
+Rule: **the ribbon acts on records, the table acts on itself.**
+
+| Legacy ribbon command | Now |
+| --- | --- |
+| Refresh, Print, Export | Icons in the table toolbar (Export downloads a CSV of the filtered rows) |
+| Layout | Table: show / hide columns, density, pinning, resize |
+| Search | Table: search box, column filters, status pills |
+| Private / Public Searches | Sidebar: My views and Shared |
+| Save Grid Settings | Table: **Save view**, shown only when the view has changed |
+| Post, Reverse, Delete | Stay on the ribbon; also on the floating selection bar |
+| Detail Analysis, Transaction History, Security master | Stay on the ribbon; also on the row menu and double-click |
 
 ## Tabs
 

@@ -6,17 +6,21 @@
  * - Status is a small circle icon plus text; IDs are quiet mono text.
  * - Selecting rows raises a floating action bar at the bottom. The same
  *   actions are on the ribbon.
+ * - The table owns everything about itself: refresh, export, print, columns,
+ *   filters, density and saving the view. These used to be ribbon groups.
+ * - "Save view" only appears once the view differs from the saved one.
  * - Txn # and the checkbox column stay pinned while you scroll sideways.
  * - Double-click a row (or use its menu) to open Detail Analysis. Hold Shift
  *   to open it in split view beside the grid. */
 
-import { ListItemIcon, MenuItem } from "@mui/material";
+import { ListItemIcon, MenuItem, Tooltip } from "@mui/material";
 import clsx from "clsx";
-import { ChevronRight, CircleCheck, FileSearch, History, ScanSearch, Trash2, Undo2, X } from "lucide-react";
+import { ChevronRight, CircleCheck, Download, FileSearch, History, Printer, RefreshCw, ScanSearch, Trash2, Undo2, X } from "lucide-react";
 import {
-  MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState,
+  MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleDensePaddingButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
+  useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
 } from "material-react-table";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { PostedStatus, Transaction, ViewKind } from "../types";
 import { fmt, fmtUnits, mrtDefaults } from "../tokens";
 import { Button, Segmented, StatusChip } from "../ui";
@@ -31,6 +35,7 @@ export function TransactionsGrid({
   onPost,
   onReverse,
   onDelete,
+  onNotify,
 }: {
   title: string;
   rows: Transaction[];
@@ -39,9 +44,12 @@ export function TransactionsGrid({
   onPost: (rows: Transaction[]) => void;
   onReverse: (rows: Transaction[]) => void;
   onDelete: (rows: Transaction[]) => void;
+  onNotify: (msg: string) => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
+  const [refreshed, setRefreshed] = useState("8:53 AM");
+  const [savedSig, setSavedSig] = useState(DEFAULT_SIG);
 
   const counts = useMemo(() => {
     const c = { all: rows.length, Posted: 0, "Not Posted": 0, Deleted: 0 };
@@ -138,6 +146,67 @@ export function TransactionsGrid({
         <ListItemIcon><CircleCheck size={15} /></ListItemIcon>Post
       </MenuItem>,
     ],
+    renderToolbarInternalActions: ({ table }) => {
+      const sig = signature(table, filter);
+      return (
+        <div className="flex items-center gap-0.5 text-neutral-600">
+          {sig !== savedSig && (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  table.resetSorting(true);
+                  table.resetColumnFilters(true);
+                  table.resetGlobalFilter(true);
+                  table.resetColumnVisibility(true);
+                  setFilter("all");
+                  setSavedSig(DEFAULT_SIG);
+                }}
+              >
+                Reset
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setSavedSig(sig);
+                  onNotify(`View "${title}" saved`);
+                }}
+              >
+                Save view
+              </Button>
+              <span className="mx-1.5 h-5 w-px bg-neutral-200" />
+            </>
+          )}
+          <ToolButton
+            label="Refresh"
+            onClick={() => {
+              setRefreshed(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
+              onNotify("Grid refreshed");
+            }}
+          >
+            <RefreshCw size={16} strokeWidth={1.7} />
+          </ToolButton>
+          <ToolButton
+            label="Export rows to CSV"
+            onClick={() => {
+              const n = exportCsv(title, table.getPrePaginationRowModel().rows.map((r) => r.original));
+              onNotify(`${n} rows exported to CSV`);
+            }}
+          >
+            <Download size={16} strokeWidth={1.7} />
+          </ToolButton>
+          <ToolButton label="Print" onClick={() => onNotify("Print is not part of the prototype")}>
+            <Printer size={16} strokeWidth={1.7} />
+          </ToolButton>
+          <span className="mx-1.5 h-5 w-px bg-neutral-200" />
+          <MRT_ToggleFiltersButton table={table} />
+          <MRT_ShowHideColumnsButton table={table} />
+          <MRT_ToggleDensePaddingButton table={table} />
+          <MRT_ToggleFullScreenButton table={table} />
+        </div>
+      );
+    },
     renderTopToolbarCustomActions: () => (
       <div className="pl-1">
         <Segmented<Filter>
@@ -175,7 +244,7 @@ export function TransactionsGrid({
         <span className="text-neutral-500">Daily close</span>
         <ChevronRight size={13} className="text-neutral-300" />
         <h2 className="truncate font-medium text-neutral-900">{title}</h2>
-        <span className="ml-2 hidden text-[12px] text-neutral-400 @2xl:inline">Refreshed 8:53 AM</span>
+        <span className="ml-2 hidden text-[12px] text-neutral-400 @2xl:inline">Refreshed {refreshed}</span>
         {counts["Not Posted"] > 0 && filter !== "Not Posted" && (
           <button
             type="button"
@@ -217,6 +286,40 @@ export function TransactionsGrid({
       )}
     </div>
   );
+}
+
+/* ── Table tools ──────────────────────────────────────────────────── */
+
+function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip title={label}>
+      <button type="button" aria-label={label} onClick={onClick} className="flex h-9 w-9 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950">
+        {children}
+      </button>
+    </Tooltip>
+  );
+}
+
+/* A view is "changed" when its sort, filters, search or columns differ from
+ * the saved one. */
+const DEFAULT_SIG = JSON.stringify(["all", [], [], "", []]);
+function signature(table: MRT_TableInstance<Transaction>, filter: Filter) {
+  const s = table.getState();
+  const hidden = Object.entries(s.columnVisibility).filter(([, v]) => v === false).map(([k]) => k).sort();
+  return JSON.stringify([filter, s.sorting, s.columnFilters, s.globalFilter ?? "", hidden]);
+}
+
+function exportCsv(name: string, rows: Transaction[]) {
+  if (!rows.length) return 0;
+  const keys = Object.keys(rows[0]) as (keyof Transaction)[];
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const csv = [keys.join(","), ...rows.map((r) => keys.map((k) => esc(r[k])).join(","))].join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+  a.download = `${name.toLowerCase().replace(/\s+/g, "-")}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  return rows.length;
 }
 
 /* Numbers right-aligned, zeros muted. dp < 0 means units (up to 6 dp, no padding). */

@@ -3,7 +3,11 @@
  * rule: 0 radius). Colour is reserved for state and for the primary action. */
 
 import { createTheme } from "@mui/material/styles";
-import { FileSearch, FolderOpen, History, LayoutGrid, ScanSearch, Table2 } from "lucide-react";
+import { createElement } from "react";
+import {
+  Columns3, Ellipsis, FileSearch, FolderOpen, History, LayoutGrid, ListFilter, Maximize2, Minimize2, Rows3, ScanSearch, Search, Table2, X,
+  type LucideIcon,
+} from "lucide-react";
 import type { MRT_RowData, MRT_TableOptions } from "material-react-table";
 import type { GroupColor, ViewKind } from "./types";
 
@@ -40,10 +44,28 @@ export const muiTheme = createTheme({
   },
 });
 
+/* Material React Table ships Material icons. These swap the toolbar ones for
+ * the same thin-stroke set used everywhere else. MRT's own props are dropped. */
+const mrtIcon = (Icon: LucideIcon) => () => createElement(Icon, { size: 16, strokeWidth: 1.7 });
+const MRT_ICONS = {
+  FilterListIcon: mrtIcon(ListFilter),
+  FilterListOffIcon: mrtIcon(ListFilter),
+  ViewColumnIcon: mrtIcon(Columns3),
+  DensityLargeIcon: mrtIcon(Rows3),
+  DensityMediumIcon: mrtIcon(Rows3),
+  DensitySmallIcon: mrtIcon(Rows3),
+  FullscreenIcon: mrtIcon(Maximize2),
+  FullscreenExitIcon: mrtIcon(Minimize2),
+  SearchIcon: () => createElement(Search, { size: 15, strokeWidth: 1.7, style: { marginRight: 6 } }),
+  CloseIcon: mrtIcon(X),
+  MoreHorizIcon: mrtIcon(Ellipsis),
+};
+
 /** Shared Material React Table defaults: compact, quiet chrome, numbers that line up. */
 export function mrtDefaults<T extends MRT_RowData>(): Partial<MRT_TableOptions<T>> {
   return {
     initialState: { density: "compact" },
+    icons: MRT_ICONS,
     enableColumnResizing: true,
     columnResizeMode: "onEnd",
     layoutMode: "grid-no-grow",

@@ -224,6 +224,7 @@ export default function KeelShell() {
             onPost={post}
             onReverse={reverse}
             onDelete={remove}
+            onNotify={notify}
           />
         );
       case "detail":
@@ -383,7 +384,7 @@ export default function KeelShell() {
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete,
+  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify,
 }: {
   tab: Tab;
   rows: Transaction[];
@@ -392,6 +393,7 @@ function GridTab({
   onPost: (r: Transaction[]) => void;
   onReverse: (r: Transaction[]) => void;
   onDelete: (r: Transaction[]) => void;
+  onNotify: (msg: string) => void;
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
   const data = useMemo(() => rows, [rows]);
@@ -404,6 +406,7 @@ function GridTab({
       onPost={onPost}
       onReverse={onReverse}
       onDelete={onDelete}
+      onNotify={onNotify}
     />
   );
 }
