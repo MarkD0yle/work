@@ -13,37 +13,12 @@ import clsx from "clsx";
 import { ChevronRight, CircleAlert, FileSearch, History, Play } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from "material-react-table";
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
-import { HISTORY_SAMPLE, securityInfo } from "../data";
+import { BASES, valuesFor, type Basis, type ValueRow } from "../analysis";
+import { securityInfo } from "../data";
 import type { ViewKind } from "../types";
 import { fmt, inputCls, mrtDefaults } from "../tokens";
-import { Button, Field, Segmented } from "../ui";
+import { Button, Field, Num, Segmented } from "../ui";
 
-const BASES = ["Stat", "GAAP", "Tax", "Fourth", "Management"] as const;
-type Basis = (typeof BASES)[number];
-type ValueRow = { metric: string; kind?: "impairment" | "unrealized" | "yield" } & Record<Basis, number>;
-
-function valuesFor(secId: string): { units: number; rows: ValueRow[] } {
-  // NGT-2027 ties to the sample transaction history; others are scaled stand-ins.
-  const units = secId === "NGT-2027" ? HISTORY_SAMPLE.reduce((a, r) => a + r.units, 0) : 50_000 + (secId.length * 7919) % 90_000;
-  const cost = Math.round(units * 0.92);
-  const all = (v: number) => Object.fromEntries(BASES.map((b) => [b, v])) as Record<Basis, number>;
-  return {
-    units,
-    rows: [
-      { metric: "Accrued", ...all(0) },
-      { metric: "Cost", ...all(cost) },
-      { metric: "Book value", ...all(units) },
-      { metric: "Carry value", ...all(units) },
-      { metric: "Market value", ...all(0) },
-      { metric: "Total impairment allowance", kind: "impairment", ...all(0) },
-      { metric: "PCD impairment allowance", kind: "impairment", ...all(0) },
-      { metric: "Collateral dependent allowance", kind: "impairment", ...all(0) },
-      { metric: "Unrealized", kind: "unrealized", ...all(-units) },
-      { metric: "Book yield", kind: "yield", ...all(4.125) },
-      { metric: "Capital basis", ...all(0), Tax: units },
-    ],
-  };
-}
 
 export function DetailAnalysis({
   secId,
@@ -93,7 +68,7 @@ export function DetailAnalysis({
         Cell: ({ cell, row }) => {
           const v = cell.getValue<number>();
           if (row.original.kind === "yield") return `${v.toFixed(3)}%`;
-          return <span className={clsx(v < 0 && "text-rose-700", v === 0 && "text-neutral-400")}>{fmt(v)}</span>;
+          return <Num v={v} className={clsx("text-[12px]", v < 0 && "text-rose-700")} />;
         },
       })),
     ],
@@ -126,6 +101,7 @@ export function DetailAnalysis({
   ];
 
   const book = rows.find((r) => r.metric === "Book value")!.Stat;
+  const bookYield = rows.find((r) => r.metric === "Book yield")!.Stat;
   const unreal = rows.find((r) => r.metric === "Unrealized")!.Stat;
 
   const lastRun = (
@@ -142,7 +118,7 @@ export function DetailAnalysis({
   return (
     <div className="@container h-full overflow-y-auto bg-white">
       {/* Breadcrumb header */}
-      <header className="sticky top-0 z-20 flex h-11 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
+      <header className="sticky top-0 z-20 flex group-data-paned/pane:hidden group-data-bar/pane:hidden h-11 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
         <span className="text-neutral-500">Detail analysis</span>
         <ChevronRight size={13} className="text-neutral-300" />
         <span className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</span>
@@ -152,10 +128,11 @@ export function DetailAnalysis({
 
       <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-6 py-6 @4xl:flex-row">
         {/* Main column */}
-        <div className="min-w-0 flex-1 space-y-5">
+        <div className="@container min-w-0 flex-1 space-y-5">
           <div>
-            <h2 className="text-[22px] font-semibold tracking-tight text-neutral-950">{sec.issuer}</h2>
-            <p className="mt-1 text-[13px] text-neutral-500">
+            <p className="k-eyebrow mb-2">{sec.secId} · Detail analysis</p>
+            <h2 className="font-display text-[40px] leading-none text-neutral-950">{sec.issuer}</h2>
+            <p className="mt-2.5 text-[13px] text-neutral-500">
               {sec.assetClass} · {sec.secIdType} · {sec.currency} · Matures {sec.maturity}
             </p>
           </div>
@@ -173,12 +150,12 @@ export function DetailAnalysis({
           </div>
 
           {/* Key figures */}
-          <div className="grid grid-cols-2 gap-px border border-neutral-200 bg-neutral-200 @2xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-px border border-neutral-200 bg-neutral-200 @2xl:grid-cols-5 [&>:last-child]:col-span-2 @2xl:[&>:last-child]:col-span-1">
             <Stat label="Units" value={units.toLocaleString("en-US")} />
             <Stat label="Book value" value={fmt(book)} sub="Stat basis" />
             <Stat label="Market value" value="0.00" sub="No price" warn />
             <Stat label="Unrealized" value={fmt(unreal)} negative sub="Stat basis" />
-            <Stat label="Book yield" value="4.125%" />
+            <Stat label="Book yield" value={`${bookYield.toFixed(3)}%`} />
           </div>
 
           {/* Values by basis */}
@@ -200,7 +177,7 @@ export function DetailAnalysis({
           <Panel
             title="Settings"
             action={
-              <button type="button" onClick={() => setEditing((v) => !v)} className="text-[12px] font-medium text-[#5e6ad2] hover:underline">
+              <button type="button" onClick={() => setEditing((v) => !v)} className="text-[12px] font-medium text-keel hover:underline">
                 {editing ? "Done" : "Edit"}
               </button>
             }
@@ -234,7 +211,7 @@ export function DetailAnalysis({
                     <option>Spread</option>
                   </select>
                 </Field>
-                <button type="button" onClick={() => setMore((v) => !v)} className="text-[12px] font-medium text-[#5e6ad2] hover:underline" aria-expanded={more}>
+                <button type="button" onClick={() => setMore((v) => !v)} className="text-[12px] font-medium text-keel hover:underline" aria-expanded={more}>
                   {more ? "Fewer options" : "More options"}
                 </button>
                 {more && (
@@ -260,7 +237,7 @@ export function DetailAnalysis({
                               onClick={() => setBases((cur) => (on ? (cur.length > 1 ? cur.filter((x) => x !== b) : cur) : BASES.filter((x) => cur.includes(x) || x === b)))}
                               className={clsx(
                                 "h-6 border px-2 text-[12px]",
-                                on ? "border-[#5e6ad2]/40 bg-[#5e6ad2]/10 font-medium text-[#4a55b8]" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50",
+                                on ? "border-keel/40 bg-keel/10 font-medium text-keel-deep" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50",
                               )}
                             >
                               {b}
@@ -306,7 +283,7 @@ function Panel({ title, action, children }: { title: string; action?: ReactNode;
   return (
     <section className="border border-neutral-200 bg-white px-3 pt-2.5 pb-3">
       <header className="mb-2 flex items-center justify-between">
-        <h3 className="text-[12px] font-medium text-neutral-500">{title}</h3>
+        <h3 className="k-eyebrow">{title}</h3>
         {action}
       </header>
       {children}
@@ -335,8 +312,8 @@ function RelatedLink({ icon, label, onClick }: { icon: ReactNode; label: string;
 function Stat({ label, value, sub, negative, warn }: { label: string; value: string; sub?: string; negative?: boolean; warn?: boolean }) {
   return (
     <div className="bg-white px-4 py-3">
-      <p className="text-[12px] text-neutral-500">{label}</p>
-      <p className={clsx("mt-0.5 text-[19px] font-semibold tracking-tight tabular-nums", negative ? "text-rose-700" : "text-neutral-950")}>{value}</p>
+      <p className="k-eyebrow">{label}</p>
+      <p className={clsx("k-num mt-1.5 text-[19px] font-medium", negative ? "text-rose-700" : "text-neutral-950")}>{value}</p>
       {sub && <p className={clsx("text-[11px]", warn ? "font-medium text-amber-700" : "text-neutral-400")}>{sub}</p>}
     </div>
   );

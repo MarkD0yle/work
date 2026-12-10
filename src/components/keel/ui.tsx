@@ -2,6 +2,7 @@
 
 import clsx from "clsx";
 import { CircleCheck, CircleDashed, CircleX } from "lucide-react";
+import { createPortal } from "react-dom";
 import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
 import type { PostedStatus } from "./types";
 
@@ -20,10 +21,10 @@ export function Button({ variant = "secondary", size = "md", icon, className, ch
       {...rest}
       className={clsx(
         "inline-flex shrink-0 items-center justify-center gap-1.5 font-medium transition-colors",
-        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5e6ad2]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-keel",
         "disabled:cursor-not-allowed disabled:opacity-40",
         size === "sm" ? "h-7 px-2.5 text-xs" : "h-8 px-3 text-[13px]",
-        variant === "primary" && "bg-[#5e6ad2] text-white shadow-sm hover:bg-[#4a55b8]",
+        variant === "primary" && "bg-keel text-(--k-on-accent) shadow-sm hover:bg-keel-deep",
         variant === "secondary" && "border border-neutral-200 bg-white text-neutral-800 shadow-sm hover:bg-neutral-50",
         variant === "ghost" && "text-neutral-700 hover:bg-neutral-100",
         variant === "danger" && "border border-neutral-300 bg-white text-rose-700 hover:bg-rose-50",
@@ -40,7 +41,7 @@ export function Button({ variant = "secondary", size = "md", icon, className, ch
  * shape carries the meaning as well as its colour. */
 export function StatusChip({ status, iconOnly }: { status: PostedStatus; iconOnly?: boolean }) {
   const Icon = status === "Posted" ? CircleCheck : status === "Not Posted" ? CircleDashed : CircleX;
-  const tone = status === "Posted" ? "text-[#5e6ad2]" : status === "Not Posted" ? "text-amber-500" : "text-neutral-400";
+  const tone = status === "Posted" ? "text-keel" : status === "Not Posted" ? "text-amber-500" : "text-neutral-400";
   return (
     <span className={clsx("inline-flex items-center gap-1.5 text-[13px]", status === "Deleted" ? "text-neutral-400 line-through" : "text-neutral-800")}>
       <Icon size={14} strokeWidth={2} className={clsx("shrink-0", tone)} aria-hidden={!iconOnly} />
@@ -170,12 +171,14 @@ export function Menu({ x, y, items, onClose }: { x: number; y: number; items: Me
   const left = Math.min(x, window.innerWidth - 260);
   const top = Math.min(y, window.innerHeight - 40 - items.length * 30);
 
-  return (
+  // Drawn at the top of the page: a menu opened from the ribbon would otherwise
+  // sit under the workspace's bars, which stack above the ribbon.
+  return createPortal(
     <div
       ref={ref}
       role="menu"
       style={{ left, top }}
-      className="fixed z-[100] w-60 border border-neutral-200 bg-white py-1 shadow-xl shadow-neutral-900/10"
+      className="fixed z-[100] w-60 border border-neutral-200 bg-white py-1 shadow-xl shadow-black/10"
       onKeyDown={(e) => {
         if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
         e.preventDefault();
@@ -215,6 +218,18 @@ export function Menu({ x, y, items, onClose }: { x: number; y: number; items: Me
           </button>
         );
       })}
-    </div>
+    </div>,
+    document.body,
+  );
+}
+
+/* A figure with its decimals stepped back, so the magnitude reads first. */
+export function Num({ v, dp = 2, className }: { v: number; dp?: number; className?: string }) {
+  const [int, dec] = v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp }).split(".");
+  return (
+    <span className={clsx("k-num", v === 0 && "text-neutral-400", className)}>
+      {int}
+      {dec && <span className="k-dec">.{dec}</span>}
+    </span>
   );
 }

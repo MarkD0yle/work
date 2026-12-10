@@ -1,0 +1,152 @@
+/* Keel — theme.
+ *
+ * Two surfaces, "ink" and "paper". Each redefines the neutral scale, white and
+ * the accent that Tailwind's utilities read, so a whole region changes surface
+ * by carrying one class. The nearest class wins, which is how the Day theme
+ * puts a paper work panel inside an ink frame.
+ *
+ *   Day    ink frame (sidebar, ribbon), paper work panel
+ *   Night  ink throughout
+ *   Paper  paper throughout
+ */
+
+.keel {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+.keel-paper {
+  color-scheme: light;
+  --k-canvas: #eef0f3;
+  --k-on-accent: #ffffff;
+  --k-lift: 0 1px 0 rgba(10, 14, 19, 0.04), 0 12px 32px -12px rgba(10, 14, 19, 0.18);
+  --color-keel: #0a7d6c;
+  --color-keel-deep: #07665a;
+  --color-white: #ffffff;
+  --color-neutral-50: #f8f9fa;
+  --color-neutral-100: #f1f3f5;
+  --color-neutral-200: #e3e6ea;
+  --color-neutral-300: #cfd4da;
+  --color-neutral-400: #9aa3ad;
+  --color-neutral-500: #6b7480;
+  --color-neutral-600: #4b5560;
+  --color-neutral-700: #38414b;
+  --color-neutral-800: #222a33;
+  --color-neutral-900: #141a21;
+  --color-neutral-950: #0a0e13;
+  --color-amber-50: #fffbeb;
+  --color-amber-100: #fef3c7;
+  --color-amber-200: #fde68a;
+  --color-amber-500: #f59e0b;
+  --color-amber-600: #d97706;
+  --color-amber-700: #b45309;
+  --color-amber-900: #78350f;
+  --color-amber-950: #451a03;
+  --color-rose-50: #fff1f2;
+  --color-rose-100: #ffe4e6;
+  --color-rose-500: #f43f5e;
+  --color-rose-600: #e11d48;
+  --color-rose-700: #be123c;
+  --color-rose-800: #9f1239;
+  --color-emerald-500: #10b981;
+  --color-emerald-600: #059669;
+  --color-emerald-700: #047857;
+  color: var(--color-neutral-900);
+}
+
+.keel-ink {
+  color-scheme: dark;
+  --k-canvas: #0a0e13;
+  --k-on-accent: #04201b;
+  --k-lift: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 18px 44px -14px rgba(0, 0, 0, 0.7);
+  --color-keel: #3ddbc0;
+  --color-keel-deep: #74e8d4;
+  --color-white: #11161d;
+  --color-neutral-50: #151b23;
+  --color-neutral-100: #1a222c;
+  --color-neutral-200: #242e3a;
+  --color-neutral-300: #334050;
+  --color-neutral-400: #5d6b7c;
+  --color-neutral-500: #8492a3;
+  --color-neutral-600: #a6b2c0;
+  --color-neutral-700: #c5ced8;
+  --color-neutral-800: #dfe5eb;
+  --color-neutral-900: #f0f3f6;
+  --color-neutral-950: #fafbfc;
+  --color-amber-50: #251c08;
+  --color-amber-100: #33260a;
+  --color-amber-200: #57410f;
+  --color-amber-500: #f5b02e;
+  --color-amber-600: #f5b94a;
+  --color-amber-700: #f7c666;
+  --color-amber-900: #fde4a8;
+  --color-amber-950: #fef0cc;
+  --color-rose-50: #2a1218;
+  --color-rose-100: #3b1821;
+  --color-rose-500: #fb7185;
+  --color-rose-600: #fb7185;
+  --color-rose-700: #fc8a9b;
+  --color-rose-800: #fda4af;
+  --color-emerald-500: #34d399;
+  --color-emerald-600: #34d399;
+  --color-emerald-700: #5fe0b0;
+  color: var(--color-neutral-900);
+}
+
+/* Thin scrollbars that match the surface. */
+.keel * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-neutral-300) transparent;
+}
+.keel ::selection {
+  background: color-mix(in srgb, var(--color-keel) 28%, transparent);
+}
+
+/* Figures: the decimals step back so the magnitude reads first. */
+.k-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.k-num .k-dec {
+  color: var(--color-neutral-400);
+}
+
+/* Micro label used above figures and sections. */
+.k-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-neutral-500);
+}
+
+/* Table rows: a rule in the accent marks the row under the pointer. */
+.keel .MuiTableBody-root .MuiTableRow-root:hover td:first-of-type {
+  box-shadow: inset 2px 0 0 var(--color-keel);
+}
+
+/* Motion. Short, and off for people who ask for less. */
+@keyframes k-rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes k-tick {
+  0% { transform: scaleY(0.35); }
+  60% { transform: scaleY(1.25); }
+  100% { transform: scaleY(1); }
+}
+@keyframes k-sweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+.k-rise { animation: k-rise 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.k-tick { animation: k-tick 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both; transform-origin: bottom; }
+.k-sweep { animation: k-sweep 1.4s cubic-bezier(0.4, 0, 0.2, 1) 1 both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .k-rise, .k-tick, .k-sweep { animation: none; }
+}

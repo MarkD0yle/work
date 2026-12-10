@@ -11,9 +11,11 @@
  * - Every section stays mounted, so moving between sections never loses input. */
 
 import clsx from "clsx";
+import { createPortal } from "react-dom";
+import { SectionSlotContext } from "../sectionSlot";
 import { ChevronRight, CircleAlert, CircleCheck, Lock, Plus, Save, Search, X } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef, type MRT_RowData } from "material-react-table";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useContext, useState, type ReactNode } from "react";
 import { inputCls, mrtDefaults } from "../tokens";
 import { Button, Card } from "../ui";
 
@@ -99,6 +101,51 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
   };
   const cancel = () => (dirty ? setConfirming(true) : onCancel());
 
+  /* With vertical tabs the section list sits under this screen's tab in the sidebar. */
+  const slot = useContext(SectionSlotContext);
+  const sectionNav = (
+    <nav aria-label="Portfolio sections" className={slot ? "pb-1 pl-5" : "w-52 shrink-0 overflow-y-auto border-r border-neutral-100 bg-white px-2 py-3"}>
+    {SECTIONS.map((s) => {
+      const why = locked[s.id];
+      return (
+        <button
+          key={s.id}
+          type="button"
+          disabled={!!why}
+          title={why}
+          onClick={() => setSection(s.id)}
+          aria-current={section === s.id}
+          className={clsx(
+            "flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]",
+            why
+              ? "cursor-not-allowed text-neutral-400"
+              : section === s.id
+                ? "bg-neutral-200/70 font-medium text-neutral-950"
+                : slot ? "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
+          )}
+        >
+          <span className="flex-1 truncate">
+            {s.label}
+            {s.required && <span className="ml-0.5 text-rose-600">*</span>}
+          </span>
+          {why && <Lock size={11} />}
+          {s.required &&
+            (missing.length ? (
+              <span className={clsx("px-1 text-[11px] font-medium tabular-nums", tried ? "bg-rose-100 text-rose-800" : "bg-neutral-200 text-neutral-700")}>
+                {missing.length}
+              </span>
+            ) : (
+              <CircleCheck size={13} className="text-emerald-600" />
+            ))}
+        </button>
+      );
+    })}
+    <p className={clsx("mt-3 px-2 text-[11px] leading-relaxed text-neutral-400", slot && "hidden")}>
+      Only Portfolio detail has required fields. The other sections start with defaults.
+    </p>
+  </nav>
+  );
+
   return (
     <div
       className="flex h-full min-h-0 flex-col bg-white"
@@ -119,46 +166,7 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Portfolio sections" className="w-52 shrink-0 overflow-y-auto border-r border-neutral-100 bg-white px-2 py-3">
-          {SECTIONS.map((s) => {
-            const why = locked[s.id];
-            return (
-              <button
-                key={s.id}
-                type="button"
-                disabled={!!why}
-                title={why}
-                onClick={() => setSection(s.id)}
-                aria-current={section === s.id}
-                className={clsx(
-                  "flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]",
-                  why
-                    ? "cursor-not-allowed text-neutral-400"
-                    : section === s.id
-                      ? "bg-neutral-200/70 font-medium text-neutral-950"
-                      : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
-                )}
-              >
-                <span className="flex-1 truncate">
-                  {s.label}
-                  {s.required && <span className="ml-0.5 text-rose-600">*</span>}
-                </span>
-                {why && <Lock size={11} />}
-                {s.required &&
-                  (missing.length ? (
-                    <span className={clsx("px-1 text-[11px] font-medium tabular-nums", tried ? "bg-rose-100 text-rose-800" : "bg-neutral-200 text-neutral-700")}>
-                      {missing.length}
-                    </span>
-                  ) : (
-                    <CircleCheck size={13} className="text-emerald-600" />
-                  ))}
-              </button>
-            );
-          })}
-          <p className="mt-3 px-2 text-[11px] leading-relaxed text-neutral-400">
-            Only Portfolio detail has required fields. The other sections start with defaults.
-          </p>
-        </nav>
+        {slot ? createPortal(sectionNav, slot) : sectionNav}
 
         <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[980px] px-6 py-5">
@@ -462,7 +470,7 @@ function AccountingSection() {
         title="Auto FX trade hedge"
         actions={
           <label className="flex cursor-pointer items-center gap-2 text-[13px] text-neutral-700">
-            <input type="checkbox" checked={hedge} onChange={(e) => setHedge(e.target.checked)} className="h-3.5 w-3.5 accent-[#5e6ad2]" /> On
+            <input type="checkbox" checked={hedge} onChange={(e) => setHedge(e.target.checked)} className="h-3.5 w-3.5 accent-keel" /> On
           </label>
         }
       >
@@ -504,7 +512,7 @@ function CashSection() {
             <div className="flex h-8 items-center gap-5">
               {(["all", "selected"] as const).map((v) => (
                 <label key={v} className="flex cursor-pointer items-center gap-2 text-[13px] text-neutral-800">
-                  <input type="radio" name="redirect-scope" checked={scope === v} onChange={() => setScope(v)} className="accent-[#5e6ad2]" />
+                  <input type="radio" name="redirect-scope" checked={scope === v} onChange={() => setScope(v)} className="accent-keel" />
                   {v === "all" ? "All" : "Selected"}
                 </label>
               ))}
@@ -614,7 +622,7 @@ const BASIS_COLUMNS: MRT_ColumnDef<Basis>[] = [
   { id: "status", header: "Status", size: 160, Cell: ({ row }) => <select aria-label={`${row.original.basis} status`} className={clsx(inputCls, "h-7")}><option>Active</option><option>Inactive</option></select> },
   { id: "init", header: "Initialization date", size: 190, Cell: ({ row }) => <input type="date" aria-label={`${row.original.basis} initialization date`} className={clsx(inputCls, "h-7")} /> },
   { accessorKey: "priority", header: "Priority", size: 100, muiTableHeadCellProps: { align: "right" }, muiTableBodyCellProps: { align: "right" } },
-  { id: "reviewed", header: "Reviewed", size: 110, Cell: ({ row }) => <input type="checkbox" defaultChecked aria-label={`${row.original.basis} reviewed`} className="h-3.5 w-3.5 accent-[#5e6ad2]" /> },
+  { id: "reviewed", header: "Reviewed", size: 110, Cell: ({ row }) => <input type="checkbox" defaultChecked aria-label={`${row.original.basis} reviewed`} className="h-3.5 w-3.5 accent-keel" /> },
 ];
 function BasisTable() {
   return <Table columns={BASIS_COLUMNS} data={BASES} />;
@@ -747,7 +755,7 @@ function Num({ value }: { value: string }) {
 function Check({ label, disabled }: { label: string; disabled?: boolean }) {
   return (
     <label className={clsx("flex items-center gap-2 text-[13px]", disabled ? "text-neutral-400" : "cursor-pointer text-neutral-800")}>
-      <input type="checkbox" disabled={disabled} className="h-3.5 w-3.5 accent-[#5e6ad2]" /> {label}
+      <input type="checkbox" disabled={disabled} className="h-3.5 w-3.5 accent-keel" /> {label}
     </label>
   );
 }

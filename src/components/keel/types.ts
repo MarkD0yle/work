@@ -66,12 +66,3 @@ export type TabGroup = {
   color: GroupColor;
   collapsed: boolean;
 };
-
-export type Split = {
-  left: string;
-  right: string;
-  /** Which pane has focus. The ribbon follows the focused pane. */
-  focus: "left" | "right";
-  /** Width of the left pane, 0–1. */
-  ratio: number;
-};

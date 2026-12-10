@@ -9,9 +9,11 @@
  * - Empty values show "—", so a missing value is easy to tell from 0. */
 
 import clsx from "clsx";
+import { createPortal } from "react-dom";
+import { SectionSlotContext } from "../sectionSlot";
 import { ChevronRight, Pencil, Printer, Save } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable } from "material-react-table";
-import { useState, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { securityInfo } from "../data";
 import { inputCls, mrtDefaults } from "../tokens";
 import { Button, Card, Field } from "../ui";
@@ -40,12 +42,41 @@ export function SecurityMaster({ secId }: { secId: string }) {
   const [editing, setEditing] = useState(false);
   const current = SECTIONS.find((s) => s.id === section)!;
 
+  /* With vertical tabs the section list sits under this screen's tab in the sidebar. */
+  const slot = useContext(SectionSlotContext);
+  const sectionNav = (
+    <nav aria-label="Security master sections" className={slot ? "pb-1 pl-5" : "w-52 shrink-0 overflow-y-auto border-r border-neutral-100 bg-white px-2 py-3"}>
+    {SECTIONS.map((s) => (
+      <button
+        key={s.id}
+        type="button"
+        onClick={() => setSection(s.id)}
+        aria-current={section === s.id}
+        className={clsx(
+          "relative flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]",
+          section === s.id ? "bg-neutral-200/70 font-medium text-neutral-950" : slot ? "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
+        )}
+      >
+        <span className="flex-1 truncate">
+          {s.label}
+          {s.required && <span className="ml-0.5 text-rose-600">*</span>}
+        </span>
+        <span className={clsx("h-1.5 w-1.5", s.filled ? "bg-neutral-400" : "bg-transparent ring-1 ring-neutral-300 ring-inset")} title={s.filled ? "Has data" : "Empty"} />
+      </button>
+    ))}
+    <p className={clsx("mt-3 px-2 text-[11px] leading-relaxed text-neutral-400", slot && "hidden")}>
+      <span className="mr-1 inline-block h-1.5 w-1.5 bg-neutral-400 align-middle" /> has data
+      <span className="mr-1 ml-3 inline-block h-1.5 w-1.5 align-middle ring-1 ring-neutral-300 ring-inset" /> empty
+    </p>
+  </nav>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
-        <span className="text-neutral-500">Security master</span>
-        <ChevronRight size={13} className="text-neutral-300" />
-        <h2 className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</h2>
+        <span className="text-neutral-500 group-data-paned/pane:hidden group-data-bar/pane:hidden">Security master</span>
+        <ChevronRight size={13} className="text-neutral-300 group-data-paned/pane:hidden group-data-bar/pane:hidden" />
+        <h2 className="font-mono text-[12px] font-medium text-neutral-900 group-data-paned/pane:hidden group-data-bar/pane:hidden">{sec.secId}</h2>
         <span className="truncate text-neutral-500">{sec.issuer} · Fixed income</span>
         {editing && <span className="bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Editing</span>}
         <span className="ml-auto" />
@@ -58,30 +89,7 @@ export function SecurityMaster({ secId }: { secId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1">
-        <nav aria-label="Security master sections" className="w-52 shrink-0 overflow-y-auto border-r border-neutral-100 bg-white px-2 py-3">
-          {SECTIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setSection(s.id)}
-              aria-current={section === s.id}
-              className={clsx(
-                "relative flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]",
-                section === s.id ? "bg-neutral-200/70 font-medium text-neutral-950" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
-              )}
-            >
-              <span className="flex-1 truncate">
-                {s.label}
-                {s.required && <span className="ml-0.5 text-rose-600">*</span>}
-              </span>
-              <span className={clsx("h-1.5 w-1.5", s.filled ? "bg-neutral-400" : "bg-transparent ring-1 ring-neutral-300 ring-inset")} title={s.filled ? "Has data" : "Empty"} />
-            </button>
-          ))}
-          <p className="mt-3 px-2 text-[11px] leading-relaxed text-neutral-400">
-            <span className="mr-1 inline-block h-1.5 w-1.5 bg-neutral-400 align-middle" /> has data
-            <span className="mr-1 ml-3 inline-block h-1.5 w-1.5 align-middle ring-1 ring-neutral-300 ring-inset" /> empty
-          </p>
-        </nav>
+        {slot ? createPortal(sectionNav, slot) : sectionNav}
 
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto max-w-[980px] space-y-4 px-6 py-5">
@@ -147,7 +155,7 @@ function DetailSection({ editing: e, sec }: { editing: boolean; sec: ReturnType<
     enableSorting: false,
     layoutMode: "grid",
     renderEmptyRowsFallback: () => (
-      <div className="px-4 py-6 text-center text-[12px] text-neutral-500">No alternate IDs. {e && <button type="button" className="font-medium text-[#5e6ad2] hover:underline">Add an ID</button>}</div>
+      <div className="px-4 py-6 text-center text-[12px] text-neutral-500">No alternate IDs. {e && <button type="button" className="font-medium text-keel hover:underline">Add an ID</button>}</div>
     ),
   });
 
@@ -196,7 +204,7 @@ function DetailSection({ editing: e, sec }: { editing: boolean; sec: ReturnType<
           <Field label="First payment" value="" editing={e}><Txt value="" /></Field>
           <Field label="Balloon payment at maturity" value="0%" editing={e}><Txt value="0.000000000000" num /></Field>
           <Field label="Income before issue date" value="No" editing={e}>
-            <label className="flex h-8 items-center gap-2 text-[13px]"><input type="checkbox" className="accent-[#5e6ad2]" /> Allow</label>
+            <label className="flex h-8 items-center gap-2 text-[13px]"><input type="checkbox" className="accent-keel" /> Allow</label>
           </Field>
         </Grid>
         <div className="border-t border-neutral-100 px-4 py-3">
@@ -204,7 +212,7 @@ function DetailSection({ editing: e, sec }: { editing: boolean; sec: ReturnType<
           <div className="flex flex-wrap gap-x-6 gap-y-2">
             {["Option to defer", "Non-admitted income", "Uncollectable income", "Optional non-cash income"].map((l) => (
               <label key={l} className={clsx("flex items-center gap-2 text-[13px]", e ? "text-neutral-800" : "text-neutral-500")}>
-                <input type="checkbox" disabled={!e} className="accent-[#5e6ad2]" /> {l}
+                <input type="checkbox" disabled={!e} className="accent-keel" /> {l}
               </label>
             ))}
           </div>
@@ -223,7 +231,7 @@ function DetailSection({ editing: e, sec }: { editing: boolean; sec: ReturnType<
         <Card title="Tiered cash flows">
           <div className="grid grid-cols-2 gap-x-6 gap-y-4 px-4 py-4">
             <Field label="Tiered cash flows" value="Off" editing={e}>
-              <label className="flex h-8 items-center gap-2 text-[13px]"><input type="checkbox" className="accent-[#5e6ad2]" /> On</label>
+              <label className="flex h-8 items-center gap-2 text-[13px]"><input type="checkbox" className="accent-keel" /> On</label>
             </Field>
             <Field label="Start / effective date" value="Base tier" editing={e}><Sel value="Base tier" /></Field>
           </div>

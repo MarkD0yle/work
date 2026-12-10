@@ -56,7 +56,7 @@ export function QuickFind({
       <div
         role="dialog"
         aria-label="Quick find"
-        className="w-[600px] max-w-[92vw] border border-neutral-200 bg-white shadow-2xl shadow-neutral-900/20"
+        className="w-[600px] max-w-[92vw] border border-neutral-200 bg-white shadow-2xl shadow-black/20"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="flex h-12 items-center gap-3 border-b border-neutral-200 px-4">

@@ -97,6 +97,29 @@ export const HISTORY_SAMPLE: HistoryRow[] = [
   { date: "01/20/2024", type: "Purchase", units: 250_000, ta: 81983, portfolio: "GLB-FI-A", currency: "USD", managerGroup: "Core", period: "Open", lot: "1" },
 ];
 
+const OUTFLOW = /sale|maturity|close|interportfolio|distribution/i;
+
+/** Transaction history for a security, newest first. NGT-2027 has a written
+ *  sample; the rest is built from the security's rows in the trade blotter. */
+export function historyFor(secId: string): HistoryRow[] {
+  if (secId === "NGT-2027") return HISTORY_SAMPLE;
+  const iso = (d: string) => d.slice(6) + d.slice(0, 2) + d.slice(3, 5);
+  const moves = TRANSACTIONS.filter((t) => t.secId === secId && t.status !== "Deleted")
+    .sort((a, b) => iso(a.settleDate).localeCompare(iso(b.settleDate)) || a.ta - b.ta)
+    .map((t) => ({ t, units: OUTFLOW.test(t.type) ? -t.units : t.units }));
+  // Start with enough units that the position never goes negative or ends at zero.
+  let running = 0;
+  let lowest = 0;
+  for (const m of moves) lowest = Math.min(lowest, (running += m.units));
+  const opening = -lowest + (running - lowest === 0 ? 1_000 : 0);
+  const base = { portfolio: moves[0]?.t.portfolio ?? "GLB-FI-A", currency: "USD", managerGroup: "Core", period: "Open" };
+  const out: HistoryRow[] = moves.map(({ t, units }) => ({
+    ...base, date: t.settleDate, type: t.type, units, ta: t.ta, portfolio: t.portfolio, lot: "",
+  }));
+  if (opening) out.unshift({ ...base, date: "01/01/2014", type: "Opening position", units: opening, ta: 80_000, lot: "1" });
+  return out.reverse();
+}
+
 export type SecurityInfo = {
   secId: string;
   secIdType: string;
@@ -137,6 +160,23 @@ export const GRID_GROUPS: GridGroup[] = [
   { id: "rates", name: "Reference rates", items: ["FX rates"] },
   { id: "arch", name: "Archive", items: [] },
 ];
+
+/** Which transactions each saved view lists. Views not named here list them all. */
+const VIEW_ROWS: Record<string, (t: Transaction) => boolean> = {
+  "Cash activity": (t) => t.settleCash !== 0 && t.status !== "Deleted",
+  "Bond holdings": (t) => t.assetClass === "Fixed Income",
+  "Repo book": (t) => t.assetClass === "Term Repo",
+  "Term repo": (t) => t.assetClass === "Term Repo",
+  Partnerships: (t) => t.assetClass === "Partnerships",
+  "Capital calls": (t) => /^Capital/.test(t.type),
+  "Pending elections": (t) => /exchange|conversion/i.test(t.type),
+  "Wash sales": (t) => t.secId === "NGT-EQ",
+  "Unposted items": (t) => t.status === "Not Posted",
+  "Unposted transactions": (t) => t.status === "Not Posted",
+  "Review queue": (t) => t.status === "Not Posted",
+  "Pending deletes": (t) => t.status === "Deleted",
+};
+export const inView = (view: string | undefined) => VIEW_ROWS[view ?? ""] ?? (() => true);
 
 export const SYSTEM_GRIDS: GridGroup[] = [
   { id: "sys-sec", name: "Securities", items: ["All transactions", "Security master list", "Issuers"] },
