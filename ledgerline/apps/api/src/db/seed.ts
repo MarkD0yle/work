@@ -543,7 +543,13 @@ export function seed(db: Db, scale: SeedScale): SeedResult {
         ['interest', 10],
       ] as const);
       const roll = r.float();
-      const status = roll < 0.01 ? 'unapplied' : roll < 0.015 && type === 'wire' ? 'outstanding' : 'applied';
+      // Only receipts go unapplied and only wires stay outstanding: the cash check and its chips name them so.
+      const status =
+        type === 'receipt' && roll < 0.025
+          ? 'unapplied'
+          : type === 'wire' && roll < 0.015
+            ? 'outstanding'
+            : 'applied';
       const amount = new Decimal(r.int(100, 5_000_000)).add(dp ? r.int(0, 99) / 100 : 0).toFixed(dp);
       const valueDate = addBusinessDays(SEED_TODAY, -r.int(1, 60));
       const id = `C-${pad(i + 1, 7)}`;
