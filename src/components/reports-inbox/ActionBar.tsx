@@ -187,7 +187,7 @@ function Primary({
     default:
       return (
         <button type="button" className={button.primary} disabled={!ok}>
-          Open in BestX
+          Open in TradeY
         </button>
       );
   }

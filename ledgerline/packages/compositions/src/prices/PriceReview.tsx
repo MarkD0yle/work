@@ -3,6 +3,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger, TaskChips, type TaskChip } fr
 import { gridFeatures, LLGrid, type LLColumnDef, type LLDataSource } from '@ledgerline/ui/grid';
 import { useMemo, useState } from 'react';
 import { describeFailedRule, ExceptionQueue } from '../accounting/ExceptionQueue';
+import { ASSET_CLASS, assetClass } from '../books/labels';
 import { queryPrices, type Me } from '../services';
 import { ToleranceRules } from './ToleranceRules';
 
@@ -13,17 +14,6 @@ const STATUS = {
   variance: { label: 'Variance', tone: 'critical' },
   missing: { label: 'Missing', tone: 'critical' },
 } as const;
-const ASSET: Record<string, string> = {
-  govt: 'Government',
-  corporate: 'Corporate',
-  muni: 'Municipal',
-  mbs: 'MBS',
-  tba: 'TBA',
-  equity: 'Equity',
-  future: 'Future',
-  swap: 'Swap',
-  fxForward: 'FX forward',
-};
 const NOUN = { one: 'price', many: 'prices' };
 
 const columns: LLColumnDef<PriceRow>[] = [
@@ -41,8 +31,8 @@ const columns: LLColumnDef<PriceRow>[] = [
     type: 'text',
     width: 130,
     groupable: true,
-    value: (p) => ASSET[p.assetClass] ?? p.assetClass,
-    groupLabel: (key) => ASSET[key] ?? key,
+    value: (p) => assetClass(p.assetClass),
+    groupLabel: (key) => ASSET_CLASS[key] ?? key,
   },
   {
     field: 'priceDate',

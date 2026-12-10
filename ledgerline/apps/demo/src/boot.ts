@@ -1,13 +1,13 @@
 /**
- * Starts the Ledgerline API inside the page: load SQLite, open the seeded database image,
- * build the same app the server builds, and route the web app's API calls to it.
+ * Starts the Ledgerline API inside the page: load SQLite, open the seeded database image and
+ * build the same app the server builds. transport.ts routes the web app's API calls to it.
  */
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { buildApp } from '../../api/src/app';
 import { openDb } from '../../api/src/db/client';
 import { configureSqlite } from './shims/better-sqlite3';
 import type { DemoApp } from './shims/fastify';
-import { installEventSource, installFetch } from './transport';
+import { restoreIndexes } from './image';
 
 const GZIP = [0x1f, 0x8b];
 
@@ -21,13 +21,14 @@ async function loadImage(url: string): Promise<Uint8Array> {
   return new Uint8Array(await new Response(inflated).arrayBuffer());
 }
 
-export async function boot(): Promise<void> {
+/** Loads SQLite and the seeded image, then builds the API. The web app loads alongside it. */
+export async function boot(): Promise<DemoApp> {
   const [sqlite3, image] = await Promise.all([
     sqlite3InitModule(),
     loadImage(`${import.meta.env.BASE_URL}ledgerline.sqlite.gz`),
   ]);
   configureSqlite(sqlite3, image);
-  const app = buildApp(openDb(':memory:')) as unknown as DemoApp;
-  installFetch(app);
-  installEventSource(app);
+  const db = openDb(':memory:');
+  restoreIndexes(db.$client);
+  return buildApp(db) as unknown as DemoApp;
 }

@@ -10,6 +10,7 @@ import { registerEntityRoutes } from './routes/entities';
 import { JobRunner } from './jobs/runner';
 import { registerAdminRoutes } from './routes/admin';
 import { registerApprovalRoutes } from './routes/approvals';
+import { registerBookRoutes } from './routes/books';
 import { registerClientRoutes } from './routes/client';
 import { registerCloseRoutes } from './routes/close';
 import { registerEntryRoutes } from './routes/entry';
@@ -209,6 +210,7 @@ export function buildApp(db: Db, clock: Clock = defaultClock): FastifyInstance {
   registerPriceRoutes(app, db, API_BASE, clock);
   registerAdminRoutes(app, db, API_BASE, clock);
   registerClientRoutes(app, db, API_BASE, clock);
+  registerBookRoutes(app, db, API_BASE, clock);
 
   // Every handler is registered by now: pick up anything left unfinished by the last run.
   jobs.resume();

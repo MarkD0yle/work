@@ -1,4 +1,5 @@
 import { AllCommunityModule, ModuleRegistry } from 'ag-grid-community';
+import { loadGridEnterprise } from './load-enterprise';
 
 let registered = false;
 let enterprise = false;
@@ -27,7 +28,7 @@ export function ensureGridModules(): void {
 export async function enableGridEnterprise(licenseKey?: string): Promise<void> {
   if (enterprise) return;
   ensureGridModules();
-  const m = await import('ag-grid-enterprise');
+  const m = await loadGridEnterprise();
   if (licenseKey) m.LicenseManager.setLicenseKey(licenseKey);
   ModuleRegistry.registerModules([
     // Data: 250,000-row grids load from the server, grouped by the server.

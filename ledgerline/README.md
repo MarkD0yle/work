@@ -2,7 +2,7 @@
 
 A web workbench for investment accounting operations, built from eleven reusable capabilities instead of hundreds of bespoke screens.
 
-**Status:** Milestones 0 to 3 are complete: foundations; grid, financial fields and state; saved views, workspaces, entity picker and dates; shell, action registry and command palette. Milestones 4 to 7 are not started. See `docs/PLAN.md`.
+**Status:** Milestones 0 to 8 are complete. See `docs/PLAN.md`.
 
 ## Run it
 
@@ -29,7 +29,7 @@ pnpm storybook    # http://localhost:6006
 
 ## Where things stand
 
-All seven milestones in `docs/PLAN.md` are built and their exit gates pass. Every acceptance checkbox in `docs/SPEC.md` is ticked by an automated test.
+All eight milestones in `docs/PLAN.md` are built and their exit gates pass. Milestone 8 turned the Portfolios, Securities and Cash placeholders into working screens. Every acceptance checkbox in `docs/SPEC.md` is ticked by an automated test.
 
 Nothing has been tested with a real user. Every capability is still `Hypothesis`. The next step is research (SPEC §11), not more building. Start with `docs/SCREEN-READER-SCRIPT.md` and the "Deferred" rows in `docs/DECISIONS.md`.
 

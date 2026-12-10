@@ -99,3 +99,22 @@ Session prompt template:
 - [x] 7.6 Documentation: every Stable-candidate asset has the Draft-tier contract fields complete in its MDX page.
 
 **Exit gate (passed):** every acceptance checkbox in SPEC.md is ticked. What was built smaller than the spec describes is listed in DECISIONS.md under "Deferred".
+
+## Milestone 8 — Portfolios, Securities and Cash
+
+The three rail domains that were placeholders become working screens, built from the existing grid, side panel and state capabilities. No new capability; no new permission (they read under `transaction.view` and blotter scope).
+
+- [x] 8.1 API: `POST /portfolios/query`, `POST /securities/query`, `POST /cash/query` (shared GridQuery, field whitelists, blotter scope), and `GET /portfolios/:id`, `GET /securities/:id` for detail.
+- [x] 8.2 Portfolios: a grid of portfolios (type, base currency, manager, controller, holdings, open exceptions, current period); selecting one opens a panel with its details, holdings and cash.
+- [x] 8.3 Securities: the security master grid with every identifier, held and active filters, and quick search that uses the full-text index; selecting one opens a panel with identifiers, the latest price and where it is held.
+- [x] 8.4 Cash: cash activity grid with task chips for unapplied receipts and outstanding wires, grouping by portfolio, status, type and bank account.
+- [x] 8.5 Journeys and checks: e2e for each screen, axe on the new routes, the demo image rebuilt.
+
+**Acceptance**
+- A portfolio, security or cash record outside the blotter scope is refused with the reason, never shown empty.
+- Money in the new grids travels as `FinancialValue`; a portfolio's holdings are never summed across currencies.
+- Every new screen shows designed loading, empty, no-match and error states.
+- Quick search on securities finds a security by ISIN, CUSIP, SEDOL, ticker or a word of its description, at full scale.
+- `g p`, `g s` and `g c` open the screens; the rail no longer says "Not built yet" for any domain.
+
+**Exit gate (passed):** `pnpm typecheck && pnpm lint && pnpm test`, `pnpm test:e2e`, `pnpm test:a11y` and `pnpm budget` pass.

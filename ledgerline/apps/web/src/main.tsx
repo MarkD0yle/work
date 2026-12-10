@@ -1,4 +1,5 @@
 import { CommandProvider, NotificationProvider, Toaster, TooltipProvider } from '@ledgerline/ui';
+import { loadGridEnterprise } from '@ledgerline/ui/grid/load-enterprise';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode, type ComponentType } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -10,7 +11,7 @@ import { Shell } from './app/Shell';
 import { flags } from './flags';
 import './index.css';
 import { Admin } from './routes/Admin';
-import { DomainPlaceholder } from './routes/DomainPlaceholder';
+import { NotFound } from './routes/NotFound';
 import { Home } from './routes/Home';
 import { Reports } from './routes/Reports';
 import { Start } from './routes/Start';
@@ -31,10 +32,11 @@ const queryClient = new QueryClient({
 
 /**
  * Routes that show a grid load on demand: the grid engine is large and not needed for first paint.
- * Enterprise is switched on before any grid renders.
+ * Enterprise is switched on before any grid renders, and is fetched alongside the grid, not after it.
  */
 function gridRoute(load: () => Promise<ComponentType>) {
   return async () => {
+    if (flags.agGridEnterprise) void loadGridEnterprise();
     const [Component, grid] = await Promise.all([load(), import('@ledgerline/ui/grid')]);
     if (flags.agGridEnterprise) await grid.enableGridEnterprise(import.meta.env.VITE_AG_GRID_LICENSE);
     return { Component };
@@ -70,13 +72,25 @@ const router = createBrowserRouter(
           path: 'market-data',
           lazy: gridRoute(async () => (await import('./routes/MarketData')).MarketData),
         },
+        {
+          path: 'portfolios',
+          lazy: gridRoute(async () => (await import('./routes/Portfolios')).Portfolios),
+        },
+        {
+          path: 'securities',
+          lazy: gridRoute(async () => (await import('./routes/Securities')).Securities),
+        },
+        {
+          path: 'cash',
+          lazy: gridRoute(async () => (await import('./routes/Cash')).Cash),
+        },
         { path: 'reports', element: <Reports /> },
         { path: 'admin', element: <Admin /> },
         {
           path: 'home',
           lazy: gridRoute(async () => (await import('./routes/ClientHomePage')).ClientHomePage),
         },
-        { path: ':domain', element: <DomainPlaceholder /> },
+        { path: ':domain', element: <NotFound /> },
       ],
     },
     // A workspace panel in its own window: no shell around it.

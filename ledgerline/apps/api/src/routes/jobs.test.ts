@@ -225,6 +225,17 @@ describe('reports and the jobs list', () => {
     expect(lines.length).toBeGreaterThan(1000);
   });
 
+  it('every report in the list runs to completion', async () => {
+    const reports = (await call('GET', '/reports')).json<{ id: string }[]>();
+    expect(reports.length).toBeGreaterThan(1);
+    for (const report of reports) {
+      const res = await call('POST', `/reports/${report.id}/run`, { asOf: '2026-11-13' });
+      expect(res.statusCode, report.id).toBe(202);
+      const job = app.jobs.drain(res.json<Job>().id);
+      expect(job.status, `${report.id}: ${JSON.stringify(job.result ?? '')}`).toBe('completed');
+    }
+  });
+
   it('a client gets only their own portfolios in a report, and only their own jobs in the list', async () => {
     db.$client
       .prepare(

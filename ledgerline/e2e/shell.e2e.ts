@@ -54,14 +54,17 @@ test.describe('Milestone 0 shell', () => {
     expect(await prefs.evaluate((el) => el.getBoundingClientRect().height)).toBe(40);
   });
 
-  test('every domain not built yet is reachable and says it is a placeholder', async ({ page }) => {
+  test('every rail domain opens a working screen, and an unknown area says so', async ({ page }) => {
     await page.goto('/profile');
     const rail = page.getByRole('navigation', { name: 'Domains' });
     for (const name of ['Portfolios', 'Securities', 'Cash']) {
       await rail.getByRole('link', { name }).click();
       await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
-      await expect(page.getByText('Not built yet')).toBeVisible();
+      await expect(page.locator('.ag-row').first()).toBeVisible();
     }
+    await page.goto('/derivatives');
+    await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+    await expect(page.getByText('There is no “derivatives” area.')).toBeVisible();
   });
 
   test('an API failure shows what happened and what to do, never a blank screen', async ({ page }) => {

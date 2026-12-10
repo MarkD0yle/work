@@ -33,6 +33,14 @@ const routes = [
   '/unknown',
 ];
 
+/** Rows fade in as they load; wait for them to settle before measuring contrast. */
+async function settleRows(page: Page) {
+  await expect(page.locator('.ag-row').first()).toBeVisible();
+  await page.waitForTimeout(500);
+}
+
+const GRID_ROUTES = ['/jobs', '/accounting', '/market-data', '/portfolios', '/securities', '/cash'];
+
 for (const theme of THEMES) {
   test.describe(`routes, ${theme}`, () => {
     for (const route of routes) {
@@ -49,11 +57,7 @@ for (const theme of THEMES) {
         await page.goto(route);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         if (route === '/profile') await expect(page.getByRole('table')).toBeVisible();
-        if (route === '/jobs' || route === '/accounting' || route === '/market-data') {
-          // Rows fade in as they load; wait for them to settle before measuring contrast.
-          await expect(page.locator('.ag-row').first()).toBeVisible();
-          await page.waitForTimeout(500);
-        }
+        if (GRID_ROUTES.includes(route) || route.startsWith('/transactions')) await settleRows(page);
         await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
         await expectNoSeriousViolations(page);
       });
@@ -98,6 +102,7 @@ for (const theme of THEMES) {
     await page.goto('/w/W-txn-ops');
     await expect(page.getByRole('tablist')).toBeVisible();
     await expect(page.locator('[data-slot="status-bar"]')).toContainText('rows');
+    await settleRows(page);
     await expectNoSeriousViolations(page);
     await page.getByRole('button', { name: 'Edit workspace' }).click();
     await expect(page.getByRole('dialog', { name: 'Edit workspace' })).toBeVisible();
