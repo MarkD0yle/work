@@ -42,7 +42,10 @@ toolbar.
 - **Related commands fold into one dropdown** (for example "Security master", "Fixed income").
 - **Groups are split by a hairline.** Group names stay as tooltips and for screen readers.
 - **One filled button per screen** for the primary action (Post on the grid).
-- **Nothing is cut off.** Groups that do not fit move into an overflow menu on the right.
+- **No horizontal scroll.** Ribbon tabs and command groups that do not fit move into an overflow
+  menu (»). Hidden items are removed from the tab order.
+- **Keyboard.** Left / Right / Home / End move along the tab row and the command row. Menus take
+  Up / Down and Escape, and focus returns to the button that opened them.
 - **Contextual tab** opens by itself when a screen gets focus. Commands are disabled until they can act.
 - The ribbon can still collapse to the tab row.
 
@@ -59,6 +62,24 @@ Rule: **the ribbon acts on records, the table acts on itself.**
 | Save Grid Settings | Table: **Save view**, shown only when the view has changed |
 | Post, Reverse, Delete | Stay on the ribbon; also on the floating selection bar |
 | Detail Analysis, Transaction History, Security master | Stay on the ribbon; also on the row menu and double-click |
+
+## Tables (Material React Table)
+
+All tables share one set of defaults in `tokens.ts` (`mrtDefaults` and the MUI theme), so a change
+there restyles every grid. What was changed to match Linear's lists:
+
+| Material default | Keel |
+| --- | --- |
+| Sort arrows and a ⋮ menu on every column, which truncated the labels | Clean labels. The arrow shows only on the sorted column, or as a hint on hover |
+| Per-column ⋮ menu | Removed. Hide, pin and filter live in the toolbar |
+| Underlined filter inputs | Small outlined inputs that match the form fields |
+| Drop shadows on pinned columns | One hairline on the scrolling edge; pinned cells are solid |
+| Material check boxes | Small square boxes in the accent colour |
+| Large outlined search box | Compact grey search field |
+| Row ⋯ button on every row | Shown for the row you point at or focus |
+| Material filled icons | The same thin-stroke icons as the rest of the app |
+| Grey Material tooltips and menus | Dark compact tooltips; menus match the app's own |
+| Density toggle | Removed. Rows have one height, so it did nothing useful |
 
 ## Tabs
 

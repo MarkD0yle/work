@@ -7,7 +7,7 @@
  * - Selecting rows raises a floating action bar at the bottom. The same
  *   actions are on the ribbon.
  * - The table owns everything about itself: refresh, export, print, columns,
- *   filters, density and saving the view. These used to be ribbon groups.
+ *   filters and saving the view. These used to be ribbon groups.
  * - "Save view" only appears once the view differs from the saved one.
  * - Txn # and the checkbox column stay pinned while you scroll sideways.
  * - Double-click a row (or use its menu) to open Detail Analysis. Hold Shift
@@ -17,7 +17,7 @@ import { ListItemIcon, MenuItem, Tooltip } from "@mui/material";
 import clsx from "clsx";
 import { ChevronRight, CircleCheck, Download, FileSearch, History, Printer, RefreshCw, ScanSearch, Trash2, Undo2, X } from "lucide-react";
 import {
-  MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleDensePaddingButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
+  MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
   useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
 } from "material-react-table";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -149,7 +149,7 @@ export function TransactionsGrid({
     renderToolbarInternalActions: ({ table }) => {
       const sig = signature(table, filter);
       return (
-        <div className="flex items-center gap-0.5 text-neutral-600">
+        <div className="flex items-center gap-0.5 text-neutral-600 [&_.MuiIconButton-root]:h-8 [&_.MuiIconButton-root]:w-8">
           {sig !== savedSig && (
             <>
               <Button
@@ -202,7 +202,6 @@ export function TransactionsGrid({
           <span className="mx-1.5 h-5 w-px bg-neutral-200" />
           <MRT_ToggleFiltersButton table={table} />
           <MRT_ShowHideColumnsButton table={table} />
-          <MRT_ToggleDensePaddingButton table={table} />
           <MRT_ToggleFullScreenButton table={table} />
         </div>
       );
@@ -293,7 +292,7 @@ export function TransactionsGrid({
 function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
   return (
     <Tooltip title={label}>
-      <button type="button" aria-label={label} onClick={onClick} className="flex h-9 w-9 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950">
+      <button type="button" aria-label={label} onClick={onClick} className="flex h-8 w-8 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#5e6ad2]">
         {children}
       </button>
     </Tooltip>

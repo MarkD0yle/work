@@ -12,11 +12,13 @@
  * - Commands are disabled until they can act, and the one primary action per
  *   screen is the only filled button.
  * - Anything a table can do for itself lives on the table, not here.
+ * - Nothing scrolls sideways: tabs and groups that do not fit move into an
+ *   overflow menu. Arrow keys move along each row.
  * - The ribbon can still collapse to the tab row. */
 
 import clsx from "clsx";
 import { Check, ChevronDown, ChevronsRight, ChevronUp } from "lucide-react";
-import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type Stack } from "./ribbonData";
 import { Menu, type MenuItem } from "./ui";
 import type { ViewKind } from "./types";
@@ -45,26 +47,21 @@ export function Ribbon({
   const CTX_KEY = RIBBON_CONTEXT_KEY;
   const groups = selected === CTX_KEY && ctx ? ctx.groups : TABS[selected] ?? TABS.Home;
   const [peek, setPeek] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const showBody = !collapsed || peek;
 
-  /* Groups that do not fit move into an overflow menu, so no command is
-   * ever cut off by a narrow window or a split view. */
+  /* Nothing scrolls sideways. Tabs and command groups that do not fit move
+   * into an overflow menu, so every command stays reachable by keyboard. */
   const body = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(99);
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => {
-      const kids = [...el.querySelectorAll<HTMLElement>("[data-group]")];
-      const last = kids[kids.length - 1];
-      const max = el.clientWidth;
-      if (!last || last.offsetLeft + last.offsetWidth <= max) return setFit(99);
-      setFit(kids.filter((k) => k.offsetLeft + k.offsetWidth <= max - 40).length);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [selected, context, showBody]);
+  const tabRow = useRef<HTMLDivElement>(null);
+  const fit = useFit(body, `${selected}:${context}:${showBody}`);
+  const tabFit = useFit(tabRow, `${context}:${inset}`);
+
+  const [menu, setMenuRaw] = useState<{ x: number; y: number; items: MenuItem[]; anchor: HTMLElement } | null>(null);
+  const setMenu = (m: { x: number; y: number; items: MenuItem[] }, anchor: HTMLElement) => setMenuRaw({ ...m, anchor });
+  const closeMenu = () => {
+    menu?.anchor.focus(); // focus returns to the button that opened the menu
+    setMenuRaw(null);
+  };
 
   const cmdItem = (x: Cmd, el: HTMLElement): MenuItem => ({
     label: x.label,
@@ -82,7 +79,7 @@ export function Ribbon({
         else items.push(cmdItem(it, el));
       });
     });
-    setMenu({ x: r.right - 240, y: r.bottom + 4, items });
+    setMenu({ x: r.right - 240, y: r.bottom + 4, items }, el);
   };
 
   const stackDisabled = (st: Stack) => st.stack.every((x) => !("toggle" in x) && isDisabled(x.id));
@@ -96,25 +93,42 @@ export function Ribbon({
           ? { label: x.label, icon: toggles[x.id] ? <Check size={14} className="text-[#5e6ad2]" /> : undefined, onSelect: () => onToggle(x.id) }
           : cmdItem(x, el),
       ),
-    });
+    }, el);
+  };
+
+  const pickTab = (name: string) => {
+    onSelect(name);
+    if (collapsed) setPeek(selected === name ? !peek : true);
   };
 
   return (
     <div className="relative z-20 shrink-0" onMouseLeave={() => setPeek(false)}>
       {/* Tab row */}
-      <div role="tablist" aria-label="Ribbon" className={clsx("flex h-8 items-center gap-0.5", inset && "pl-20")}>
-        {RIBBON_TABS.map((name) => (
-          <RibbonTab
-            key={name}
-            active={selected === name && showBody}
-            onClick={() => {
-              onSelect(name);
-              if (collapsed) setPeek(selected === name ? !peek : true);
-            }}
-          >
-            {name}
-          </RibbonTab>
-        ))}
+      <div role="tablist" aria-label="Ribbon" onKeyDown={arrowKeys} className={clsx("flex h-8 items-center gap-0.5", inset && "pl-20")}>
+        <div ref={tabRow} className="relative flex min-w-0 shrink items-center gap-0.5 overflow-hidden">
+          {RIBBON_TABS.map((name, i) => (
+            <span key={name} data-fit inert={i >= tabFit} className={clsx("flex shrink-0", i >= tabFit && "invisible")}>
+              <RibbonTab active={selected === name && showBody} onClick={() => pickTab(name)}>
+                {name}
+              </RibbonTab>
+            </span>
+          ))}
+          {tabFit < RIBBON_TABS.length && (
+            <button
+              type="button"
+              aria-label="More ribbon tabs"
+              title="More ribbon tabs"
+              aria-haspopup="menu"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                setMenu({ x: r.right - 240, y: r.bottom + 4, items: RIBBON_TABS.slice(tabFit).map((name) => ({ label: name, onSelect: () => pickTab(name) })) }, e.currentTarget);
+              }}
+              className="absolute inset-y-0 right-0 flex w-8 items-center justify-center bg-[#f4f4f5] text-neutral-600 hover:bg-neutral-200/70 hover:text-neutral-950"
+            >
+              <ChevronsRight size={15} />
+            </button>
+          )}
+        </div>
         {ctx && (
           <>
             <span className="mx-1.5 h-4 w-px bg-neutral-300" aria-hidden />
@@ -152,7 +166,9 @@ export function Ribbon({
       {showBody && (
         <div
           ref={body}
-          role="tabpanel"
+          role="toolbar"
+          aria-label="Commands"
+          onKeyDown={arrowKeys}
           className={clsx(
             "relative mt-2 flex h-11 items-center overflow-hidden border border-neutral-200 bg-white px-1",
             collapsed && "absolute inset-x-0 top-8 shadow-lg shadow-neutral-900/10",
@@ -161,7 +177,7 @@ export function Ribbon({
           {groups.map((g, gi) => (
             <div
               key={g.label}
-              data-group
+              data-fit
               role="group"
               aria-label={g.label}
               inert={gi >= fit}
@@ -199,9 +215,40 @@ export function Ribbon({
           )}
         </div>
       )}
-      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={closeMenu} />}
     </div>
   );
+}
+
+/* How many `[data-fit]` children fit inside the element. The rest are hidden
+ * and offered through an overflow button (which needs `reserve` px). */
+function useFit(ref: RefObject<HTMLElement | null>, key: string, reserve = 40) {
+  const [fit, setFit] = useState(99);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const kids = [...el.querySelectorAll<HTMLElement>(":scope > [data-fit]")];
+      const last = kids[kids.length - 1];
+      const max = el.clientWidth;
+      if (!last || last.offsetLeft + last.offsetWidth <= max) return setFit(99);
+      setFit(kids.filter((k) => k.offsetLeft + k.offsetWidth <= max - reserve).length);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, key, reserve]);
+  return fit;
+}
+
+/* Left / Right / Home / End move between the buttons of a row. */
+function arrowKeys(e: KeyboardEvent<HTMLElement>) {
+  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+  const btns = [...e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not([disabled])")].filter((b) => !b.closest("[inert]"));
+  const i = btns.indexOf(document.activeElement as HTMLButtonElement);
+  if (i < 0) return;
+  e.preventDefault();
+  const next = e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : (i + (e.key === "ArrowRight" ? 1 : btns.length - 1)) % btns.length;
+  btns[next]?.focus();
 }
 
 function RibbonTab({ active, contextual, onClick, children }: { active: boolean; contextual?: boolean; onClick: () => void; children: ReactNode }) {
