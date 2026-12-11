@@ -260,7 +260,7 @@ export function shapeRects(s: Shape | LayoutNode, r: Rect = { x: 0, y: 0, w: 1, 
 
 /* ── Saved layouts ────────────────────────────────────────────────── */
 
-export type PaneSpec = { kind: ViewKind; title: string; secId?: string; grid?: string };
+export type PaneSpec = { kind: ViewKind; title: string; secId?: string; grid?: string; ta?: number; code?: string };
 export type SavedNode =
   | { type: "pane"; show: PaneSpec | null; unlinked?: boolean }
   | { type: "split"; dir: Dir; sizes: number[]; children: SavedNode[] };

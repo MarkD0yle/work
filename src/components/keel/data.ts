@@ -176,6 +176,9 @@ const VIEW_ROWS: Record<string, (t: Transaction) => boolean> = {
   "Review queue": (t) => t.status === "Not Posted",
   "Pending deletes": (t) => t.status === "Deleted",
 };
+/** Grids whose ledger holds more rows than a grid shows: the row limit applies. */
+export const VIEW_TOTALS: Record<string, number> = { "All transactions": 40_234 };
+
 export const inView = (view: string | undefined) => VIEW_ROWS[view ?? ""] ?? (() => true);
 
 export const SYSTEM_GRIDS: GridGroup[] = [

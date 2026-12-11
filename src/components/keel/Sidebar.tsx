@@ -12,6 +12,7 @@
 import clsx from "clsx";
 import { ChevronDown, Inbox, Moon, Sun, SunMoon, PanelLeftClose, PanelLeftOpen, Search, SquarePen, Star, Table2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { IconButton } from "./ui";
 import { THEMES, type ThemeMode } from "./theme";
 import { FAVOURITES, GRID_GROUPS, SHARED_GRIDS, SYSTEM_GRIDS, type GridGroup } from "./data";
 
@@ -80,12 +81,12 @@ export function Sidebar({
   if (collapsed) {
     return (
       <nav aria-label="Views" className="flex w-12 shrink-0 flex-col items-center gap-0.5 pt-16">
-        <IconBtn label="Show sidebar" onClick={onToggle}><PanelLeftOpen size={15} /></IconBtn>
-        <IconBtn label="Quick find" onClick={onQuickFind}><Search size={15} /></IconBtn>
+        <IconButton label="Show sidebar" onClick={onToggle}><PanelLeftOpen size={15} /></IconButton>
+        <IconButton label="Quick find" onClick={onQuickFind}><Search size={15} /></IconButton>
         {(spaces || openTabs) && <div className="my-1 flex min-h-0 w-full flex-col items-center border-y border-neutral-200 py-1">{spaces ? spaces.rail : openTabs?.(true)}</div>}
-        <IconBtn label="Waiting to post" onClick={() => onOpenGrid("Trade blotter")}><Inbox size={15} /></IconBtn>
+        <IconButton label="Waiting to post" onClick={() => onOpenGrid("Trade blotter")}><Inbox size={15} /></IconButton>
         {FAVOURITES.map((f) => (
-          <IconBtn key={f} label={f} onClick={() => onOpenGrid(f)}><Star size={15} /></IconBtn>
+          <IconButton key={f} label={f} onClick={() => onOpenGrid(f)}><Star size={15} /></IconButton>
         ))}
       </nav>
     );
@@ -119,9 +120,9 @@ export function Sidebar({
       <div className="flex h-9 items-center gap-2 px-3">
         <KeelMark />
         <span className="flex-1 truncate font-display text-[22px] leading-none text-neutral-950">Keel</span>
-        <IconBtn label="Quick find (Ctrl K)" onClick={onQuickFind}><Search size={14} /></IconBtn>
-        <IconBtn label="New tab" onClick={onNewTab}><SquarePen size={14} /></IconBtn>
-        <IconBtn label="Hide sidebar" onClick={onToggle}><PanelLeftClose size={14} /></IconBtn>
+        <IconButton label="Quick find (Ctrl K)" onClick={onQuickFind}><Search size={14} /></IconButton>
+        <IconButton label="New tab" onClick={onNewTab}><SquarePen size={14} /></IconButton>
+        <IconButton label="Hide sidebar" onClick={onToggle}><PanelLeftClose size={14} /></IconButton>
       </div>
 
       {/* Today's close, always in view. */}
@@ -276,20 +277,6 @@ function Item({ name, icon, nested, active, onOpenGrid }: { name: string; icon?:
     >
       <span className="text-neutral-500">{icon ?? <Table2 size={13} />}</span>
       <span className="truncate">{name}</span>
-    </button>
-  );
-}
-
-function IconBtn({ label, onClick, children }: { label: string; onClick?: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      onClick={onClick}
-      className="flex h-7 w-7 items-center justify-center text-neutral-500 hover:bg-neutral-200/70 hover:text-neutral-900"
-    >
-      {children}
     </button>
   );
 }

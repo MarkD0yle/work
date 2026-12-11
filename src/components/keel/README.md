@@ -1,7 +1,7 @@
 # Keel — fund accounting workspace prototype
 
 A ribbon-and-tabs accounting workspace with its own visual identity: an ink frame around a paper
-work panel, one teal accent, and the day's close drawn as a line of bars. Page: `src/pages/keel.tsx`.
+work panel and one teal accent. Page: `src/pages/keel.tsx`.
 All names, identifiers and figures are sample data.
 
 ## Visual direction
@@ -10,7 +10,6 @@ The job is the daily close, so the interface is built around one question: how f
 
 | Element | What it is | Where |
 | --- | --- | --- |
-| **The close line** | One bar per transaction. Colour is status (teal posted, amber waiting, grey deleted), height is size on a log scale. Click a bar to tick that transaction | `CloseLine.tsx`; grid header, Today |
 | **Today** | The page a new tab opens on. The headline states the close as a sentence ("Eight to post before the books close."), with one primary action, Post all | `views/StartView.tsx` |
 | **Close meter** | Posted out of total, always in view at the top of the sidebar | `Sidebar.tsx` |
 | **Review waiting** | One click in the grid header filters to and ticks everything unposted, ready for Post | `views/TransactionsGrid.tsx` |
@@ -40,8 +39,7 @@ carrying one class and no component has theme-specific classes. Rules that follo
 - Material React Table needs literal colours for its own hover and pinned-cell maths, so
   `makeMuiTheme(dark)` and `setTableMode(dark)` in `tokens.ts` carry the two sets.
 
-**Motion.** Bars settle when their status changes, a sweep crosses the close line when the last
-transaction posts, and screens and toasts rise into place. All of it is off under
+**Motion.** Screens and toasts rise into place. This is off under
 `prefers-reduced-motion`.
 
 ### References (Mobbin)
@@ -53,7 +51,7 @@ transaction posts, and screens and toasts rise into place. All of it is off unde
 | Dark floating selection bar | Grid | [Fey](https://mobbin.com/screens/25fa2e05-f01b-44a5-a2cd-d73ee2fdf905) |
 | Dense dark terminal surfaces, uppercase mono labels | Night theme, labels | [Kraken](https://mobbin.com/screens/c26a5185-2683-4078-9f93-8fc6ddabafb6), [Origin](https://mobbin.com/screens/206ca1ac-9c43-4f86-82e8-98c0f24d1140) |
 | Dark navigation beside a light work area | Day theme | [Airwallex](https://mobbin.com/screens/c19dc492-cf45-4853-b686-acec27c53faf) |
-| Figure tiles over a chart | Today | [Monarch](https://mobbin.com/screens/c89734be-830c-48f3-b28e-a7d0de95f710) |
+| Figure tiles | Today | [Monarch](https://mobbin.com/screens/c89734be-830c-48f3-b28e-a7d0de95f710) |
 
 The structure below (sidebar, pill tabs, breadcrumbs, properties rail) still follows Linear.
 
@@ -304,8 +302,16 @@ Open it from **Home → Portfolios → New portfolio**. It opens as a tab with i
 | `QuickFind.tsx` | Search palette |
 | `views/` | Transactions grid and its notes panel, Detail Analysis, Security master, Transaction History, New portfolio, new-tab page |
 | `keel.css`, `theme.ts` | The ink and paper surfaces; the three themes |
-| `CloseLine.tsx` | The close line (one bar per transaction) |
 | `tokens.ts`, `ui.tsx` | Tokens, MUI theme, Material React Table defaults, primitives |
+| `form.tsx` | Form controls: field, inputs, select, checkbox, lookup field |
+| `record.tsx`, `panels.ts` | Record screen layout: header, section list, panels, footer bar, message bar |
+| `SubGrid.tsx` | Tables inside a record's form |
+| `StatusBar.tsx` | Row count, row-limit warning, time and ledger, under the work panel |
+| `LookupPanel.tsx`, `lookupData.ts` | The lookup panel a lookup field opens, and what each lookup searches |
+| `tableOptions.tsx` | Options shared by the small tables in forms and panels |
+| `views/SecurityMasterStock.tsx`, `views/stockSections.ts` | A common stock's security master sections and their list |
+| `views/TransactionRecord.tsx` | One transaction: six sections, opened from a grid as a tab or in the side panel |
+| `SCREENS.md`, `DESIGN-SYSTEM.md` | Screen inventory and build queue; tokens, components and how screens open |
 | `data.ts` | Sample data |
 
 ## Assumptions to test with users

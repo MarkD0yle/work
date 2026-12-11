@@ -3,20 +3,26 @@
  * securities, grids and screens, used from the keyboard. */
 
 import clsx from "clsx";
-import { FileSearch, History, ScanSearch, Search, Table2 } from "lucide-react";
+import { Briefcase, FileSearch, History, ScanSearch, Search, Table2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FAVOURITES, GRID_GROUPS, TRANSACTIONS } from "./data";
+import { PORTFOLIOS } from "./lookupData";
 import type { ViewKind } from "./types";
 import { Kbd } from "./ui";
 
 type Result = { id: string; label: string; detail: string; icon: typeof Table2; run: () => void };
 
 export function QuickFind({
+  scope = "all",
   onClose,
   onOpen,
   onOpenGrid,
+  onOpenPortfolio,
 }: {
+  /** "portfolio" lists only portfolios: the ribbon's View Portfolio. */
+  scope?: "all" | "portfolio";
   onClose: () => void;
+  onOpenPortfolio: (code: string) => void;
   onOpen: (kind: ViewKind, secId: string) => void;
   onOpenGrid: (name: string) => void;
 }) {
@@ -29,6 +35,11 @@ export function QuickFind({
     const s = q.trim().toLowerCase();
     const secs = [...new Map(TRANSACTIONS.map((t) => [t.secId, t])).values()];
     const out: Result[] = [];
+    for (const p of PORTFOLIOS) {
+      if (s ? !`${p.code} ${p.name}`.toLowerCase().includes(s) : scope === "all") continue; // unscoped, portfolios show once you type
+      out.push({ id: `p-${p.code}`, label: p.code, detail: `Portfolio · ${p.name}`, icon: Briefcase, run: () => onOpenPortfolio(p.code) });
+    }
+    if (scope === "portfolio") return out;
     for (const t of secs) {
       if (s && !`${t.secId} ${t.issuer}`.toLowerCase().includes(s)) continue;
       out.push(
@@ -43,7 +54,7 @@ export function QuickFind({
       out.push({ id: `g-${g}`, label: g, detail: "Grid", icon: Table2, run: () => onOpenGrid(g) });
     }
     return out.slice(0, s ? 40 : 12);
-  }, [q, onOpen, onOpenGrid]);
+  }, [q, scope, onOpen, onOpenGrid, onOpenPortfolio]);
 
   const go = (r?: Result) => {
     if (!r) return;
@@ -55,7 +66,7 @@ export function QuickFind({
     <div className="fixed inset-0 z-[90] flex items-start justify-center bg-neutral-950/20 pt-[12vh]" onMouseDown={onClose}>
       <div
         role="dialog"
-        aria-label="Quick find"
+        aria-label={scope === "portfolio" ? "View portfolio" : "Quick find"}
         className="w-[600px] max-w-[92vw] border border-neutral-200 bg-white shadow-2xl shadow-black/20"
         onMouseDown={(e) => e.stopPropagation()}
       >
@@ -80,7 +91,7 @@ export function QuickFind({
               }
               if (e.key === "Enter") go(results[i]);
             }}
-            placeholder="Find a security, issuer or grid"
+            placeholder={scope === "portfolio" ? "Find a portfolio by abbreviation or name" : "Find a security, issuer, portfolio or grid"}
             className="h-full flex-1 bg-transparent text-[14px] outline-none placeholder:text-neutral-400"
           />
           <Kbd>Esc</Kbd>

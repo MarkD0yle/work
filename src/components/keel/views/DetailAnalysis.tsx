@@ -17,7 +17,8 @@ import { BASES, valuesFor, type Basis, type ValueRow } from "../analysis";
 import { securityInfo } from "../data";
 import type { ViewKind } from "../types";
 import { fmt, inputCls, mrtDefaults } from "../tokens";
-import { Button, Field, Num, Segmented } from "../ui";
+import { Field } from "../form";
+import { Button, Num, Segmented } from "../ui";
 
 
 export function DetailAnalysis({
