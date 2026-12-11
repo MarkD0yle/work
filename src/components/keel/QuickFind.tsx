@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FAVOURITES, GRID_GROUPS, TRANSACTIONS } from "./data";
 import { PORTFOLIOS } from "./lookupData";
 import type { ViewKind } from "./types";
-import { Kbd } from "./ui";
+import { Dialog, Kbd } from "./ui";
 
 type Result = { id: string; label: string; detail: string; icon: typeof Table2; run: () => void };
 
@@ -63,13 +63,7 @@ export function QuickFind({
   };
 
   return (
-    <div className="fixed inset-0 z-[90] flex items-start justify-center bg-neutral-950/20 pt-[12vh]" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-label={scope === "portfolio" ? "View portfolio" : "Quick find"}
-        className="w-[600px] max-w-[92vw] border border-neutral-200 bg-white shadow-2xl shadow-black/20"
-        onMouseDown={(e) => e.stopPropagation()}
-      >
+    <Dialog label={scope === "portfolio" ? "View portfolio" : "Quick find"} onClose={onClose}>
         <div className="flex h-12 items-center gap-3 border-b border-neutral-200 px-4">
           <Search size={16} className="text-neutral-400" />
           <input
@@ -117,7 +111,6 @@ export function QuickFind({
           })}
           {results.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-neutral-500">Nothing matches “{q}”.</li>}
         </ul>
-      </div>
-    </div>
+    </Dialog>
   );
 }

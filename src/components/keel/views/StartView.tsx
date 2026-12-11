@@ -14,7 +14,7 @@ import { useMemo } from "react";
 import { FAVOURITES } from "../data";
 import { closeState, compact } from "../tokens";
 import type { Transaction, ViewKind } from "../types";
-import { Button, Kbd, Num, StatusChip } from "../ui";
+import { Button, Kbd, Num, StatusChip, Tile } from "../ui";
 
 const WORDS = ["Nothing", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve"];
 
@@ -94,9 +94,9 @@ export function StartView({
 
         {/* The close in figures. */}
         <section style={{ animationDelay: "60ms" }} className="k-rise mt-9 flex flex-wrap items-stretch border border-neutral-200">
-          <Tile label="Posted" value={<>{close.posted}<span className="text-[13px] text-neutral-500"> / {close.total}</span></>} sub={`${close.total ? Math.round((close.posted / close.total) * 100) : 0}% of today's close`} />
-          <Tile label="Waiting value" tone={n ? "warn" : undefined} value={compact(close.waitingValue)} sub={n ? `across ${byPortfolio.length} portfolio${byPortfolio.length > 1 ? "s" : ""}` : "nothing outstanding"} />
-          <Tile label="Cut-off" value="17:00" sub="New York, today" />
+          <Tile className={TILE} label="Posted" value={<>{close.posted}<span className="text-[13px] text-neutral-500"> / {close.total}</span></>} sub={`${close.total ? Math.round((close.posted / close.total) * 100) : 0}% of today's close`} />
+          <Tile className={TILE} label="Waiting value" tone={n ? "warn" : undefined} value={compact(close.waitingValue)} sub={n ? `across ${byPortfolio.length} portfolio${byPortfolio.length > 1 ? "s" : ""}` : "nothing outstanding"} />
+          <Tile className={TILE} label="Cut-off" value="17:00" sub="New York, today" />
         </section>
 
         <button
@@ -199,15 +199,8 @@ export function StartView({
   );
 }
 
-function Tile({ label, value, sub, tone }: { label: string; value: React.ReactNode; sub: string; tone?: "warn" }) {
-  return (
-    <div className="min-w-[150px] flex-1 border-l border-neutral-200 px-5 py-3 first:border-l-0">
-      <p className="k-eyebrow">{label}</p>
-      <p className={clsx("k-num mt-1.5 text-[22px] leading-none font-medium", tone === "warn" ? "text-amber-700" : "text-neutral-950")}>{value}</p>
-      <p className="mt-1.5 text-[11.5px] text-neutral-500">{sub}</p>
-    </div>
-  );
-}
+/* Where a figure sits in the row of tiles. */
+const TILE = "min-w-[150px] flex-1 border-l border-neutral-200 px-5 py-3 first:border-l-0";
 
 function SectionHead({ title, action, className }: { title: string; action?: { label: string; onClick: () => void }; className?: string }) {
   return (

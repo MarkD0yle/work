@@ -23,17 +23,26 @@ import { createPortal } from "react-dom";
 import { useContext, useEffect, useId, useState, type HTMLAttributes, type ReactNode, type Ref } from "react";
 import { PANELS_EVENT } from "./panels";
 import { SectionSlotContext } from "./sectionSlot";
+import { ConfirmDialog } from "./ui";
 
 /* ── Frame ────────────────────────────────────────────────────────── */
 
-export function RecordScreen({ children, onChangeCapture, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function RecordScreen({ children, onTouch, ...rest }: HTMLAttributes<HTMLDivElement> & { /** The user changed the record: typed, chose, or picked from a lookup. */ onTouch?: () => void }) {
   return (
     <div
       {...rest}
-      /* Typing in the lookup panel's own filter is not a change to the record. */
-      onChangeCapture={onChangeCapture && ((e) => !(e.target as HTMLElement).closest('[role="dialog"]') && onChangeCapture(e))}
-      className="@container relative flex h-full min-h-0 flex-col bg-white">
-      <LookupHost>{children}</LookupHost>
+      onChangeCapture={
+        onTouch &&
+        ((e) => {
+          const t = e.target as HTMLElement;
+          /* Not changes to the record: the lookup panel's own filter, and ticking rows in a sub-grid. */
+          if (t.closest('[role="dialog"]') || t.getAttribute("aria-label")?.startsWith("Toggle select")) return;
+          onTouch();
+        })
+      }
+      className="@container relative flex h-full min-h-0 flex-col bg-white"
+    >
+      <LookupHost onPick={onTouch}>{children}</LookupHost>
     </div>
   );
 }
@@ -79,8 +88,9 @@ export function RecordHeader({
   title: string;
   /** The title is an identifier, set in mono. */
   mono?: boolean;
-  /** The tab's bar or the pane header already names the record, so the header leaves the name out there. */
-  named?: boolean;
+  /** The tab's bar or the pane header already names the record, so the header leaves the name out there.
+   *  "hide" drops the whole header there: for a screen whose header holds nothing else. */
+  named?: boolean | "hide";
   description?: ReactNode;
   /** Identifying values shown after the title, e.g. type and currency. */
   facts?: { label: string; value: ReactNode }[];
@@ -90,7 +100,7 @@ export function RecordHeader({
 }) {
   const hide = named && "group-data-paned/pane:hidden group-data-bar/pane:hidden";
   return (
-    <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
+    <header className={clsx("flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]", named === "hide" && "group-data-paned/pane:hidden group-data-bar/pane:hidden")}>
       <span className={clsx("hidden truncate text-neutral-500 @2xl:inline", hide)}>{kind}</span>
       <ChevronRight size={13} className={clsx("hidden shrink-0 text-neutral-300 @2xl:block", hide)} />
       <h2 className={clsx("shrink-0 font-medium text-neutral-900", mono && "font-mono text-[12px]", hide)}>{title}</h2>
@@ -105,6 +115,20 @@ export function RecordHeader({
       <span className="ml-auto" />
       {actions}
     </header>
+  );
+}
+
+/** The header's marker while a record is being edited: "Not saved" from the first change. */
+export function EditTag({ changed }: { changed: boolean }) {
+  return <StatusTag>{changed ? "Not saved" : "Editing"}</StatusTag>;
+}
+
+/** Asked when Cancel would lose changes. */
+export function DiscardDialog({ what, onKeep, onDiscard }: { /** e.g. "this portfolio" */ what?: string; onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <ConfirmDialog title={what ? `Discard ${what}?` : "Discard changes?"} confirmLabel="Discard" cancelLabel="Keep editing" onConfirm={onDiscard} onCancel={onKeep}>
+      What you entered will be lost. This cannot be undone.
+    </ConfirmDialog>
   );
 }
 
@@ -231,6 +255,11 @@ export function Panel({ title, actions, children, className }: { title?: ReactNo
   );
 }
 
+/** Padding for panel content that is not a form grid or a table. */
+export function PanelBody({ children }: { children: ReactNode }) {
+  return <div className="px-4 py-3">{children}</div>;
+}
+
 /** A sub-heading inside a panel, above a further group of fields. */
 export function PanelHeading({ children }: { children: ReactNode }) {
   return <p className="border-t border-neutral-100 px-4 pt-3 text-[12px] font-medium text-neutral-500">{children}</p>;
@@ -275,12 +304,13 @@ const TONES = {
 };
 
 /** A message about the content below it. Sits above that content, full width. */
-export function MessageBar({ tone = "info", children, onClose }: { tone?: keyof typeof TONES; children: ReactNode; onClose?: () => void }) {
+export function MessageBar({ tone = "info", children, action, onClose }: { tone?: keyof typeof TONES; children: ReactNode; /** One button for what to do about it. */ action?: ReactNode; onClose?: () => void }) {
   const t = TONES[tone];
   return (
     <div role={tone === "error" ? "alert" : "status"} className={clsx("flex min-h-9 shrink-0 items-center gap-2 border-b px-4 py-1.5 text-[13px]", t.box)}>
       <t.icon size={14} className={clsx("shrink-0", t.mark)} />
       <p className="min-w-0 flex-1">{children}</p>
+      {action}
       {onClose && (
         <button type="button" aria-label="Dismiss" title="Dismiss" onClick={onClose} className="flex h-6 w-6 shrink-0 items-center justify-center opacity-70 hover:opacity-100 focus-visible:outline-2 focus-visible:outline-keel">
           <X size={14} />

@@ -18,19 +18,19 @@
 import clsx from "clsx";
 import {
   Briefcase, Building2, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FilePlus2, FileSearch, GitCompareArrows, History, Layers, Link2, ListChecks,
-  Printer, Receipt, RefreshCw, ScanSearch, Search, StickyNote, Trash2, Undo2, User, X,
+  Printer, Receipt, RefreshCw, ScanSearch, Search, StickyNote, Trash2, Undo2, User,
 } from "lucide-react";
 import {
   MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
   useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
 } from "material-react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageBar } from "../record";
+import { MessageBar, PanelNote } from "../record";
 import type { GridCount } from "../StatusBar";
 import type { Note, PostedStatus, Transaction, ViewKind } from "../types";
 import { NotesPanel, type NoteDraft } from "./NotesPanel";
 import { closeState, compact, fmtUnits, mrtDefaults } from "../tokens";
-import { Button, IconButton, Kbd, Menu, Num, Segmented, StatusChip, type MenuItem as MenuEntry } from "../ui";
+import { Button, IconButton, Menu, Num, Segmented, SelectionBar, StatusChip, Tile, type MenuItem as MenuEntry } from "../ui";
 
 export type Filter = "all" | PostedStatus;
 
@@ -212,6 +212,25 @@ export function TransactionsGrid({
     columns,
     data,
     getRowId: (r) => String(r.ta),
+    renderEmptyRowsFallback: ({ table }) => (
+      <PanelNote tall title={rows.length ? "No transactions match" : "No transactions in this view"}>
+        {rows.length ? (
+          <Button
+            size="sm"
+            className="mt-2"
+            onClick={() => {
+              table.resetColumnFilters(true);
+              table.resetGlobalFilter(true);
+              setFilter("all");
+            }}
+          >
+            Clear search and filters
+          </Button>
+        ) : (
+          "Transactions appear here when they are entered."
+        )}
+      </PanelNote>
+    ),
     enableRowSelection: true,
     enablePagination: false,
     enableRowVirtualization: true,
@@ -405,8 +424,8 @@ export function TransactionsGrid({
           </div>
         </div>
 
-        <Figure label="Waiting value" tone={close.waiting.length ? "warn" : undefined} value={compact(close.waitingValue)} sub={`${close.waiting.length} to post`} className="hidden @5xl:flex" />
-        <Figure label="Settlement cash" value={compact(cash)} sub="USD, net of deleted" className="hidden @6xl:flex" />
+        <Tile size="sm" label="Waiting value" tone={close.waiting.length ? "warn" : undefined} value={compact(close.waitingValue)} sub={`${close.waiting.length} to post`} className={clsx(FIGURE, "@5xl:flex")} />
+        <Tile size="sm" label="Settlement cash" value={compact(cash)} sub="USD, net of deleted" className={clsx(FIGURE, "@6xl:flex")} />
 
         <div className="flex shrink-0 items-center border-l border-neutral-200 px-4">
           {close.waiting.length > 0 ? (
@@ -447,62 +466,37 @@ export function TransactionsGrid({
         )}
       </div>
 
-      {/* Floating selection bar (Linear's pattern): actions appear where the
-          eye already is, and only while rows are selected. */}
+      {/* Actions appear where the eye already is, and only while rows are ticked. */}
       {selected.length > 0 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-14 z-40 flex justify-center">
-          <div
-            role="toolbar"
-            aria-label="Actions for selected rows"
-            className="keel-ink k-rise pointer-events-auto flex h-12 items-center gap-1.5 border border-neutral-200 bg-white pr-1.5 pl-1.5 whitespace-nowrap text-neutral-900 shadow-2xl shadow-black/40"
-          >
-            <span className="flex h-9 items-center gap-2 bg-neutral-100 pr-1 pl-3 text-[13px] font-medium">
-              <span className="k-num text-keel">{selected.length}</span> selected
-              <span className="k-num hidden text-[12px] font-normal text-neutral-500 @2xl:inline">{compact(selected.reduce((a, r) => a + r.principal, 0))}</span>
-              <button type="button" aria-label="Clear selection" onClick={() => setRowSelection({})} className="flex h-7 w-7 items-center justify-center text-neutral-500 hover:bg-neutral-200 hover:text-neutral-900">
-                <X size={13} />
-              </button>
-            </span>
-            <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={postSelected}>
-              Post {selected.filter((r) => r.status === "Not Posted").length || ""}
+        <SelectionBar count={selected.length} detail={compact(selected.reduce((a, r) => a + r.principal, 0))} onClear={() => setRowSelection({})}>
+          <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={postSelected}>
+            Post {selected.filter((r) => r.status === "Not Posted").length || ""}
+          </Button>
+          {onCompare && selectedSecs.length >= 2 && (
+            <Button
+              variant="ghost"
+              icon={<GitCompareArrows size={14} />}
+              disabled={selectedSecs.length > 4}
+              title={selectedSecs.length > 4 ? "Compare up to four securities" : undefined}
+              onClick={() => onCompare(selectedSecs)}
+            >
+              Compare {selectedSecs.length}
             </Button>
-            {onCompare && selectedSecs.length >= 2 && (
-              <Button
-                variant="ghost"
-                icon={<GitCompareArrows size={14} />}
-                disabled={selectedSecs.length > 4}
-                title={selectedSecs.length > 4 ? "Compare up to four securities" : undefined}
-                onClick={() => onCompare(selectedSecs)}
-              >
-                Compare {selectedSecs.length}
-              </Button>
-            )}
-            <Button variant="ghost" icon={<Undo2 size={14} />} disabled={!selected.some((r) => r.status === "Posted")} onClick={() => onReverse(selected)}>
-              Reverse
-            </Button>
-            <Button variant="ghost" className="text-rose-700" icon={<Trash2 size={14} />} disabled={selected.every((r) => r.status === "Deleted")} onClick={() => onDelete(selected)}>
-              Delete
-            </Button>
-            <span className="mx-1 hidden items-center gap-1 text-[11px] text-neutral-500 @3xl:flex">
-              <Kbd>Esc</Kbd> clears
-            </span>
-          </div>
-        </div>
+          )}
+          <Button variant="ghost" icon={<Undo2 size={14} />} disabled={!selected.some((r) => r.status === "Posted")} onClick={() => onReverse(selected)}>
+            Reverse
+          </Button>
+          <Button variant="ghost" className="text-rose-700" icon={<Trash2 size={14} />} disabled={selected.every((r) => r.status === "Deleted")} onClick={() => onDelete(selected)}>
+            Delete
+          </Button>
+        </SelectionBar>
       )}
     </div>
   );
 }
 
-/* A headline figure in the view header. */
-function Figure({ label, value, sub, tone, className }: { label: string; value: string; sub: string; tone?: "warn"; className?: string }) {
-  return (
-    <div className={clsx("shrink-0 flex-col justify-center border-l border-neutral-200 px-5", className)}>
-      <p className="k-eyebrow">{label}</p>
-      <p className={clsx("k-num mt-1 text-[17px] leading-none font-medium", tone === "warn" ? "text-amber-700" : "text-neutral-950")}>{value}</p>
-      <p className="mt-1 text-[11px] text-neutral-500">{sub}</p>
-    </div>
-  );
-}
+/* Where a figure sits in the view header. */
+const FIGURE = "hidden shrink-0 flex-col justify-center border-l border-neutral-200 px-5";
 
 /* Wide enough for the row menu's longest label. */
 const ROW_MENU_W = 272;
@@ -541,7 +535,7 @@ const numCol = (accessorKey: "units" | "settleCash" | "fxRate" | "principal", he
   muiTableBodyCellProps: { align: "right" },
   Cell: ({ cell }) => {
     const v = cell.getValue<number>();
-    return dp < 0 ? <span className={clsx("k-num text-[12px]", v === 0 && "text-neutral-400")}>{fmtUnits(v)}</span> : <Num v={v} dp={dp} className="text-[12px]" />;
+    return dp < 0 ? <span className={clsx("k-num text-[12px]", v === 0 && "text-neutral-400", v < 0 && "text-rose-700")}>{fmtUnits(v)}</span> : <Num v={v} dp={dp} className="text-[12px]" />;
   },
 });
 

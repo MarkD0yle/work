@@ -14,11 +14,12 @@
 
 import { Pencil, Printer, Save } from "lucide-react";
 import { useState } from "react";
+import { useEdit } from "../useEdit";
 import { securityInfo } from "../data";
 import { Checkbox, ControlRow, Field, NumberInput, Select, TextInput } from "../form";
 import {
   FilledMark, FooterBar, FormGrid, MessageBar, Panel, PanelHeading, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen,
-  SectionList, StatusTag, type SectionItem,
+  DiscardDialog, EditTag, SectionList, type SectionItem,
 } from "../record";
 import { EditableGrid } from "../SubGrid";
 import { Button } from "../ui";
@@ -59,12 +60,14 @@ export function SecurityMaster({ secId }: { secId: string }) {
   const type = typeOf(sec.assetClass);
   const sections = SECTIONS[type];
   const [section, setSection] = useState("detail");
-  const [editing, setEditing] = useState(false);
+  const edit = useEdit();
+  const editing = edit.editing;
   const current = sections.find((s) => s.id === section) ?? sections[0];
   const creditNote = type === "stock" && STOCK_CREDIT_NOTE[current.id];
 
   return (
-    <RecordScreen>
+    <RecordScreen onTouch={edit.touch}>
+      {edit.asking && <DiscardDialog onKeep={edit.keepEditing} onDiscard={edit.discard} />}
       <RecordHeader
         kind="Security master"
         title={sec.secId}
@@ -75,12 +78,12 @@ export function SecurityMaster({ secId }: { secId: string }) {
           { label: "Type", value: sec.secIdType },
           { label: "Currency", value: sec.currency },
         ]}
-        status={editing && <StatusTag>Editing</StatusTag>}
+        status={editing && <EditTag changed={edit.changed} />}
         actions={
           <>
             <Button variant="ghost" size="sm" icon={<Printer size={14} />}>Print</Button>
             {!editing && (
-              <Button variant="primary" size="sm" icon={<Pencil size={13} />} onClick={() => setEditing(true)}>
+              <Button variant="primary" size="sm" icon={<Pencil size={13} />} onClick={edit.start}>
                 Modify
               </Button>
             )}
@@ -120,8 +123,8 @@ export function SecurityMaster({ secId }: { secId: string }) {
 
       {editing && (
         <FooterBar>
-          <Button onClick={() => setEditing(false)}>Cancel</Button>
-          <Button variant="primary" icon={<Save size={14} />} onClick={() => setEditing(false)}>
+          <Button onClick={edit.cancel}>Cancel</Button>
+          <Button variant="primary" icon={<Save size={14} />} onClick={() => edit.saved()}>
             Save changes
           </Button>
         </FooterBar>

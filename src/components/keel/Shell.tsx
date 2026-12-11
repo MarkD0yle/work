@@ -4,7 +4,6 @@
 
 import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
-import { CircleCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react";
 import { inView, NOTES_SAMPLE, securityInfo, TRANSACTIONS, VIEW_TOTALS } from "./data";
 import { PORTFOLIOS } from "./lookupData";
@@ -21,6 +20,7 @@ import { SecurityBar } from "./SecurityBar";
 import { SCREENS } from "./screens";
 import { SidePanel, type Peek } from "./SidePanel";
 import { StatusBar, type GridCount } from "./StatusBar";
+import { Toast } from "./ui";
 import { SectionSlotContext } from "./sectionSlot";
 import { FAVOURITE_PINS, SPACES, spaceStart, type Space } from "./spaceData";
 import { PinnedList, SpaceDots, SpaceSwitcher } from "./Spaces";
@@ -85,7 +85,7 @@ const TITLES: Record<ViewKind, string> = {
 
 const RIBBON_MODE_KEY = "keel.ribbon";
 
-type Toast = { msg: string; undo?: () => void } | null;
+type ToastState = { msg: string; undo?: () => void } | null;
 
 export default function KeelShell() {
   const { state, dispatch, open: openTab, focusedId: focusedTabId } = useWorkspace(() => initialWorkspace(isPerSecurity(initialNavMode())));
@@ -178,7 +178,7 @@ export default function KeelShell() {
   };
   /** Status filter for every table, while they are kept in step. */
   const [sharedStatus, setSharedStatus] = useState<Filter>("all");
-  const [toast, setToast] = useState<Toast>(null);
+  const [toast, setToast] = useState<ToastState>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   const inPanelMode = navMode === "panel";
@@ -888,22 +888,17 @@ export default function KeelShell() {
 
 
         {toast && (
-          <div role="status" className="keel-ink k-rise fixed bottom-6 left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/40">
-            <CircleCheck size={16} className="shrink-0 text-keel" />
-            <span className="flex-1">{toast.msg}</span>
-            {toast.undo && (
-              <button
-                type="button"
-                onClick={() => {
-                  toast.undo?.();
-                  setToast(null);
-                }}
-                className="flex h-7 items-center gap-1.5 px-2 font-medium text-keel hover:bg-neutral-100"
-              >
-                Undo
-              </button>
-            )}
-          </div>
+          <Toast
+            onUndo={
+              toast.undo &&
+              (() => {
+                toast.undo?.();
+                setToast(null);
+              })
+            }
+          >
+            {toast.msg}
+          </Toast>
         )}
       </div>
     </ThemeProvider>

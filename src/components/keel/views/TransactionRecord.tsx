@@ -15,10 +15,11 @@
 import { CircleAlert, CircleCheck, Pause, Pencil, Printer, Save } from "lucide-react";
 import type { MRT_ColumnDef } from "material-react-table";
 import { useMemo, useState } from "react";
+import { useEdit } from "../useEdit";
 import { securityInfo } from "../data";
 import { Checkbox, ControlRow, DateInput, Field, LookupField, NumberInput, Select, TextInput } from "../form";
 import {
-  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, StatusTag,
+  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, DiscardDialog, EditTag,
   type SectionItem,
 } from "../record";
 import { EditableGrid, SubGrid } from "../SubGrid";
@@ -62,7 +63,8 @@ type Props = {
 
 export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
   const [section, setSection] = useState<SectionId>("trade");
-  const [editing, setEditing] = useState(false);
+  const edit = useEdit();
+  const editing = edit.editing;
   /* The two figures a transaction cannot be saved without. */
   const [unitsText, setUnitsText] = useState("");
   const [principalText, setPrincipalText] = useState("");
@@ -89,7 +91,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
     setUnitsText(String(row.units));
     setPrincipalText(row.principal.toFixed(2));
     setTried(false);
-    setEditing(true);
+    edit.start();
   };
   const save = () => {
     if (missing.length) {
@@ -97,7 +99,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
       setSection("trade");
       return;
     }
-    setEditing(false);
+    edit.saved();
     onNotify(`Transaction ${row.ta} saved`);
   };
   const outside = (what: string) => onNotify(`${what} is not part of the prototype`);
@@ -111,7 +113,8 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
   }));
 
   return (
-    <RecordScreen>
+    <RecordScreen onTouch={edit.touch}>
+      {edit.asking && <DiscardDialog onKeep={edit.keepEditing} onDiscard={edit.discard} />}
       <RecordHeader
         kind={row.type}
         title={String(row.ta)}
@@ -122,7 +125,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
           { label: "Type", value: row.secIdType },
           { label: "Currency", value: sec.currency },
         ]}
-        status={editing ? <StatusTag>Editing</StatusTag> : <StatusChip status={row.status} />}
+        status={editing ? <EditTag changed={edit.changed} /> : <StatusChip status={row.status} />}
         actions={
           <>
             <Button variant="ghost" size="sm" icon={<Printer size={14} />} onClick={() => outside("Print")}>Print</Button>
@@ -200,7 +203,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
             ) : undefined
           }
         >
-          <Button onClick={() => setEditing(false)}>Cancel</Button>
+          <Button onClick={edit.cancel}>Cancel</Button>
           <Button variant="primary" icon={<Save size={14} />} onClick={save}>Save changes</Button>
         </FooterBar>
       )}
