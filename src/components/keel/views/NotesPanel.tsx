@@ -10,11 +10,11 @@
  * - One composer at the bottom adds a note or saves an edit. Ctrl/⌘ Enter saves. */
 
 import clsx from "clsx";
-import { Pencil, StickyNote, Trash2, X } from "lucide-react";
+import { Pencil, StickyNote, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { inputCls } from "../tokens";
 import type { Note, Transaction } from "../types";
-import { Button, StatusChip } from "../ui";
+import { Button, SideFrame, StatusChip } from "../ui";
 
 const MEMO_TYPES = ["Transaction – posting", "Transaction – general", "Settlement", "Security"];
 
@@ -66,8 +66,11 @@ export function NotesPanel({
       }}
       className="absolute inset-y-0 right-0 z-[45] flex w-[340px] max-w-full flex-col border-l border-neutral-200 bg-white shadow-xl shadow-black/10 @4xl:static @4xl:shrink-0 @4xl:shadow-none"
     >
-      <header className="flex shrink-0 items-start gap-2 border-b border-neutral-100 px-4 py-3">
-        <div className="min-w-0 flex-1">
+      <SideFrame
+        closeLabel="Close notes (Esc)"
+        onClose={onClose}
+        header={
+        <div className="min-w-0 flex-1 px-2 py-2.5">
           <h3 className="flex items-center gap-1.5 text-[13px] font-semibold text-neutral-900">
             <StickyNote size={14} className="text-neutral-500" /> Notes
             {notes.length > 0 && <span className="font-normal text-neutral-400">{notes.length}</span>}
@@ -77,11 +80,9 @@ export function NotesPanel({
           </p>
           <div className="mt-1"><StatusChip status={txn.status} /></div>
         </div>
-        <button type="button" aria-label="Close notes" title="Close notes (Esc)" onClick={onClose} className="flex h-7 w-7 shrink-0 items-center justify-center text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900">
-          <X size={15} />
-        </button>
-      </header>
-
+        }
+      >
+      <div className="flex h-full flex-col">
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {notes.length === 0 ? (
           <p className="py-8 text-center text-[12px] leading-relaxed text-neutral-500">
@@ -136,6 +137,8 @@ export function NotesPanel({
           <Button size="sm" variant="primary" disabled={!canSave} onClick={save}>{editing ? "Save changes" : "Add note"}</Button>
         </div>
       </div>
+      </div>
+      </SideFrame>
     </aside>
   );
 }

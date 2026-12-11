@@ -20,9 +20,9 @@
  * - The ribbon can still collapse to the tab row. */
 
 import clsx from "clsx";
-import { Check, ChevronDown, ChevronsRight, ChevronUp, Rows2 } from "lucide-react";
+import { Check, ChevronDown, ChevronsRight, ChevronUp, Eye, FilePlus2, Rows2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from "react";
-import { CONTEXT, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type Stack, type Toggle } from "./ribbonData";
+import { contextTab, RIBBON_CONTEXT_KEY, RIBBON_TABS, TABS, type Cmd, type MenuNode, type Stack, type Toggle } from "./ribbonData";
 import { Menu, type MenuItem } from "./ui";
 import type { ViewKind } from "./types";
 
@@ -42,6 +42,8 @@ type Props = {
   mode: RibbonMode;
   onMode: (m: RibbonMode) => void;
   context?: ViewKind;
+  /** Asset class of the security in focus: the security master's tab depends on it. */
+  contextClass?: string;
   /** Subtitle for the contextual tab, e.g. the security ID. */
   contextHint?: string;
   selected: string;
@@ -58,9 +60,9 @@ type Props = {
 };
 
 export function Ribbon({
-  mode, onMode, context, contextHint, selected, onSelect, collapsed, onToggleCollapsed, isDisabled, toggles, onToggle, onCommand, trailing, inset,
+  mode, onMode, context, contextClass, contextHint, selected, onSelect, collapsed, onToggleCollapsed, isDisabled, toggles, onToggle, onCommand, trailing, inset,
 }: Props) {
-  const ctx = context ? CONTEXT[context] : undefined;
+  const ctx = contextTab(context, contextClass);
   const CTX_KEY = RIBBON_CONTEXT_KEY;
   const groups = selected === CTX_KEY && ctx ? ctx.groups : TABS[selected] ?? TABS.Home;
   const [peek, setPeek] = useState(false);
@@ -71,7 +73,7 @@ export function Ribbon({
   const body = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLDivElement>(null);
   const tabList = useRef<HTMLDivElement>(null);
-  const fit = useFit(body, `${selected}:${context}:${showBody}:${mode}`);
+  const fit = useFit(body, `${selected}:${context}:${contextClass}:${showBody}:${mode}`);
   const tabFit = useFit(tabRow, `${context}:${inset}`);
   useRoving(tabList);
   useRoving(body);
@@ -83,12 +85,33 @@ export function Ribbon({
     setMenuRaw(null);
   };
 
-  const cmdItem = (x: Cmd, el: HTMLElement): MenuItem => ({
-    label: x.label,
-    icon: <x.icon size={14} strokeWidth={1.7} />,
-    disabled: isDisabled(x.id),
-    onSelect: () => onCommand(x.id, el),
-  });
+  const off = (x: Cmd) => !!x.off || isDisabled(x.id);
+
+  /* A command's menu. Items with no screen behind them still report back, so
+   * the shell can say so. Submenus go one level deep. */
+  const menuItems = (nodes: MenuNode[], el: HTMLElement): MenuItem[] =>
+    nodes.map((n): MenuItem => {
+      const label = typeof n === "string" ? n : n.label;
+      const icon = label.startsWith("New ") ? <FilePlus2 size={14} strokeWidth={1.7} /> : label.startsWith("View ") ? <Eye size={14} strokeWidth={1.7} /> : undefined;
+      if (typeof n !== "string" && n.items) return { label, icon, items: menuItems(n.items, el) };
+      const id = typeof n === "string" ? `menu:${n}` : n.id ?? `menu:${n.label}`;
+      return { label, icon, disabled: isDisabled(id), onSelect: () => onCommand(id, el) };
+    });
+  const openCmdMenu = (x: Cmd, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setMenu({ x: r.left, y: r.bottom + 4, items: menuItems(x.menu ?? [], el) }, el);
+  };
+  /** Runs a command, or opens its menu when it has one. */
+  const run = (x: Cmd, el: HTMLElement) => (x.menu?.length ? openCmdMenu(x, el) : onCommand(x.id, el));
+
+  /* A command listed inside another menu. Its own menu becomes a submenu; a
+   * menu that already has submenus replaces the open one instead. */
+  const cmdItem = (x: Cmd, el: HTMLElement): MenuItem => {
+    const base = { label: x.label, icon: <x.icon size={14} strokeWidth={1.7} />, disabled: off(x) };
+    if (!x.menu?.length) return { ...base, onSelect: () => onCommand(x.id, el) };
+    const nested = x.menu.some((n) => typeof n !== "string" && n.items);
+    return nested ? { ...base, label: `${x.label}…`, onSelect: () => setTimeout(() => openCmdMenu(x, el)) } : { ...base, items: menuItems(x.menu, el) };
+  };
   const openOverflow = (el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     const items: MenuItem[] = [];
@@ -102,7 +125,7 @@ export function Ribbon({
     setMenu({ x: r.right - 240, y: r.bottom + 4, items }, el);
   };
 
-  const stackDisabled = (st: Stack) => st.stack.every((x) => !("toggle" in x) && isDisabled(x.id));
+  const stackDisabled = (st: Stack) => st.stack.every((x) => !("toggle" in x) && off(x));
   const openStack = (st: Stack, el: HTMLElement) => {
     const r = el.getBoundingClientRect();
     setMenu({
@@ -120,7 +143,7 @@ export function Ribbon({
     "toggle" in x ? (
       <SmallToggle key={x.id} label={x.label} checked={!!toggles[x.id]} onChange={() => onToggle(x.id)} />
     ) : (
-      <SmallCmd key={x.id} cmd={x} disabled={isDisabled(x.id)} onClick={(e) => onCommand(x.id, e.currentTarget)} />
+      <SmallCmd key={x.id} cmd={x} disabled={off(x)} onClick={(e) => run(x, e.currentTarget)} />
     );
 
   const pickTab = (name: string) => {
@@ -243,11 +266,11 @@ export function Ribbon({
                       key={it.id}
                       label={it.label}
                       icon={it.icon}
-                      menu={it.menu}
+                      menu={!!it.menu}
                       primary={it.primary}
                       group={g.label}
-                      disabled={isDisabled(it.id)}
-                      onClick={(e) => onCommand(it.id, e.currentTarget)}
+                      disabled={off(it)}
+                      onClick={(e) => run(it, e.currentTarget)}
                     />
                   ),
                 )}
@@ -271,7 +294,7 @@ export function Ribbon({
                           </div>
                         ))
                       ) : (
-                        <LargeCmd key={it.id} cmd={it} disabled={isDisabled(it.id)} onClick={(e) => onCommand(it.id, e.currentTarget)} />
+                        <LargeCmd key={it.id} cmd={it} disabled={off(it)} onClick={(e) => run(it, e.currentTarget)} />
                       ),
                     )}
                   </div>
@@ -431,6 +454,7 @@ function LargeCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onC
       disabled={disabled}
       onClick={onClick}
       title={cmd.label}
+      aria-haspopup={cmd.menu ? "menu" : undefined}
       className={clsx(
         "group flex h-[66px] max-w-[112px] min-w-[56px] flex-col items-center gap-0.5 px-1.5 pt-1 text-center transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-35",
@@ -457,6 +481,7 @@ function SmallCmd({ cmd, disabled, onClick }: { cmd: Cmd; disabled: boolean; onC
       type="button"
       disabled={disabled}
       onClick={onClick}
+      aria-haspopup={cmd.menu ? "menu" : undefined}
       className={clsx(
         "flex h-[22px] items-center gap-1.5 px-1.5 text-[12px] whitespace-nowrap transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-35",

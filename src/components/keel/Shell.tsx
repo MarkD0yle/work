@@ -4,9 +4,10 @@
 
 import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
-import { CircleCheck, FilePlus2, FolderOpen } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react";
-import { inView, NOTES_SAMPLE, TRANSACTIONS } from "./data";
+import { inView, NOTES_SAMPLE, securityInfo, TRANSACTIONS, VIEW_TOTALS } from "./data";
+import { PORTFOLIOS } from "./lookupData";
 import { QuickFind } from "./QuickFind";
 import { Ribbon, type RibbonMode } from "./Ribbon";
 import { contextLabel, RIBBON_CONTEXT_KEY } from "./ribbonData";
@@ -19,6 +20,7 @@ import type { PanelKind } from "./screens";
 import { SecurityBar } from "./SecurityBar";
 import { SCREENS } from "./screens";
 import { SidePanel, type Peek } from "./SidePanel";
+import { StatusBar, type GridCount } from "./StatusBar";
 import { SectionSlotContext } from "./sectionSlot";
 import { FAVOURITE_PINS, SPACES, spaceStart, type Space } from "./spaceData";
 import { PinnedList, SpaceDots, SpaceSwitcher } from "./Spaces";
@@ -29,12 +31,13 @@ import "./keel.css";
 import { initialTheme, surfaces, THEME_KEY, type ThemeMode } from "./theme";
 import { makeMuiTheme, setTableMode } from "./tokens";
 import type { Note, Tab, Transaction, ViewKind } from "./types";
-import { Menu, type MenuItem } from "./ui";
 import { isLayoutVisible, keyOf, useWorkspace, type WorkspaceState } from "./useWorkspace";
 import { DetailAnalysis } from "./views/DetailAnalysis";
+import { setAllPanels } from "./panels";
 import { PortfolioSetup } from "./views/PortfolioSetup";
 import { SecurityMaster } from "./views/SecurityMaster";
 import { StartView } from "./views/StartView";
+import { TransactionRecord } from "./views/TransactionRecord";
 import { TransactionHistory } from "./views/TransactionHistory";
 import type { NoteDraft } from "./views/NotesPanel";
 import { TransactionsGrid, type Filter, type GridPreview, type NotesApi } from "./views/TransactionsGrid";
@@ -77,6 +80,7 @@ const TITLES: Record<ViewKind, string> = {
   smf: "Security Master",
   history: "Transaction History",
   portfolio: "New portfolio",
+  ta: "Transaction",
 };
 
 const RIBBON_MODE_KEY = "keel.ribbon";
@@ -129,7 +133,9 @@ export default function KeelShell() {
   const [peekRatio, setPeekRatio] = useState(() => (initialNavMode() === "panel" ? 0.58 : 0.46));
   const [recent, setRecent] = useState<string[]>([]);
   const listed = useRef<Record<string, Transaction[]>>({});
-  const showPeek = useCallback((p: Peek) => {
+  const showPeek = useCallback((given: Peek) => {
+    // The transaction screen needs the row the panel came from.
+    const p: Peek = given.kind === "ta" && given.ta === null ? { ...given, kind: "detail" } : given;
     setPeek(p);
     setPeekFocused(true);
     setRecent((r) => [p.secId, ...r.filter((s) => s !== p.secId)].slice(0, 8));
@@ -150,7 +156,17 @@ export default function KeelShell() {
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [toggles, setToggles] = useState<Record<string, boolean>>({ impairment: true, analysisInfo: true, unrealized: true });
-  const [finding, setFinding] = useState(false);
+  const [finding, setFinding] = useState<false | "all" | "portfolio">(false);
+  /* Row counts each grid reports, for the status bar. */
+  const [counts, setCounts] = useState<Record<string, GridCount>>({});
+  const onCount = useCallback(
+    (tabId: string, c: GridCount) =>
+      setCounts((cur) => {
+        const was = cur[tabId];
+        return was && was.shown === c.shown && was.total === c.total && was.selected === c.selected && was.capped === c.capped ? cur : { ...cur, [tabId]: c };
+      }),
+    [],
+  );
   /** What is being dragged, if anything. */
   const [dragging, setDraggingNow] = useState<"tab" | "group" | null>(null);
   // Browsers cancel a drag if something covers its source as it starts, so wait a beat.
@@ -163,7 +179,6 @@ export default function KeelShell() {
   /** Status filter for every table, while they are kept in step. */
   const [sharedStatus, setSharedStatus] = useState<Filter>("all");
   const [toast, setToast] = useState<Toast>(null);
-  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const toastTimer = useRef<number | undefined>(undefined);
 
   const inPanelMode = navMode === "panel";
@@ -202,13 +217,18 @@ export default function KeelShell() {
   const linkedTabs = layout && sync.security ? leaves(layout.root).flatMap((p) => (!p.unlinked && tabById(p.tabId)?.secId ? [tabById(p.tabId)!] : [])) : [];
   /** Panel layout: the screen behind the panel is the last one that is not about a security. */
   const baseTab = state.mru.map((id) => state.tabs.find((t) => t.id === id)).find((t) => t && !t.secId);
-  const peekTab: Tab | undefined = peek ? { id: "peek", kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind] } : undefined;
+  const peekTab: Tab | undefined = peek ? { id: "peek", kind: peek.kind, secId: peek.secId, ta: peek.ta ?? undefined, title: TITLES[peek.kind] } : undefined;
   const focused: Tab | undefined = compare
     ? { id: "compare", kind: compare.kind, secId: compare.secIds[0], title: "Compare" }
     : inPanelMode
     ? ((peekFocused || peekExpanded ? peekTab : undefined) ?? baseTab)
     : ((peekOn && peekFocused ? peekTab : undefined) ?? state.tabs.find((t) => t.id === focusedTabId));
   const focusedId = focused?.id ?? null;
+  /** The grid the status bar counts: the one in focus, or the one a preview sits beside. */
+  const peekGrid = peekOn ? (inPanelMode ? baseTab : activeTab) : undefined;
+  /* In split view a record can have focus while one grid is still on screen. */
+  const paneGrids = layout ? leaves(layout.root).flatMap((p) => (tabById(p.tabId)?.kind === "grid" ? [tabById(p.tabId)!] : [])) : [];
+  const countedGrid = focused?.kind === "grid" ? focused : peekGrid?.kind === "grid" ? peekGrid : paneGrids.length === 1 ? paneGrids[0] : undefined;
   const focusedSelection = (focused && selection[focused.id]) ?? [];
 
   /* The contextual ribbon tab opens when a different screen gets focus
@@ -225,7 +245,7 @@ export default function KeelShell() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setFinding(true);
+        setFinding("all");
       }
     };
     window.addEventListener("keydown", onKey);
@@ -259,7 +279,8 @@ export default function KeelShell() {
     const active = state.tabs.find((t) => t.id === state.activeId);
     if (m === "panel" && !inPanelMode && active?.secId) showPeek({ kind: active.kind as PanelKind, secId: active.secId, ta: null });
     if (m !== "panel" && inPanelMode) {
-      if (peek) open(isPerSecurity(m) ? { kind: peek.kind, secId: peek.secId, title: peek.secId, perSecurity: true } : { kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind], groupBySecurity: true });
+      if (peek?.kind === "ta" && peek.ta !== null) open({ kind: "ta", ta: peek.ta, title: `Transaction ${peek.ta}` });
+      else if (peek) open(isPerSecurity(m) ? { kind: peek.kind, secId: peek.secId, title: peek.secId, perSecurity: true } : { kind: peek.kind, secId: peek.secId, title: TITLES[peek.kind], groupBySecurity: true });
       else if (baseTab) dispatch({ type: "activate", id: baseTab.id });
       closePeek();
     }
@@ -277,11 +298,11 @@ export default function KeelShell() {
     let i = list.findIndex((r) => (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta));
     if (i < 0) i = by === 1 ? -1 : list.length;
     do i += by;
-    while (list[i] && list[i].secId === peek.secId);
+    while (peek.kind !== "ta" && list[i] && list[i].secId === peek.secId); // a transaction steps row by row, a security skips its other rows
     if (list[i]) showPeek({ secId: list[i].secId, kind: peek.kind, ta: list[i].ta });
   };
   useEffect(() => {
-    if (!peekOn || finding || menu) return;
+    if (!peekOn || finding) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
       // Leave keys alone while typing, or while a menu or dialog is open.
@@ -297,6 +318,7 @@ export default function KeelShell() {
   /** Turn the preview into the security's tab. */
   const keepPeek = () => {
     if (!peek) return;
+    if (peek.kind === "ta" && peek.ta !== null) return openTa(peek.ta);
     open({ kind: peek.kind, secId: peek.secId, title: peek.secId, perSecurity: true });
     setPeek(null);
   };
@@ -312,6 +334,8 @@ export default function KeelShell() {
     closePeek();
     open(spec);
   };
+  /** One transaction's record, in its own tab. */
+  const openTa = (ta: number) => openBase({ kind: "ta", ta, title: `Transaction ${ta}` });
   const newTab = () => openBase({ kind: "start", title: "New tab", grid: `start-${Date.now()}` });
 
   /* ── Grid actions (ribbon and grid toolbar share these) ───────────── */
@@ -358,46 +382,51 @@ export default function KeelShell() {
 
   /* ── Ribbon ───────────────────────────────────────────────────────── */
 
-  const targetSec = focused?.secId ?? focusedSelection[0]?.secId;
+  /** The transaction in focus: the one a record shows, or the first one ticked in a grid. */
+  const targetTa = focused?.kind === "ta" ? focused.ta : focusedSelection[0]?.ta;
+  const targetSec = focused?.secId ?? (focused?.kind === "ta" ? rows.find((r) => r.ta === focused.ta)?.secId : focusedSelection[0]?.secId);
 
   const isDisabled = (id: string) => {
     if (id === "post") return !focusedSelection.some((r) => r.status === "Not Posted");
     if (id === "reverse") return !focusedSelection.some((r) => r.status === "Posted");
     if (id === "delete" || id === "pending-delete") return !focusedSelection.some((r) => r.status !== "Deleted");
     if (["pool", "reinvestment", "shares", "expense-budget", "expense-cap", "nav-init", "calc-nav"].includes(id)) return true; // mutual funds only
-    if (focused?.kind === "portfolio" && ["copy-portfolio", "portfolio-bank", "bases-compare", "acct-treatment"].includes(id)) return true; // need a saved portfolio
+    if (focused?.kind === "portfolio" && !focused.code && ["copy-portfolio", "portfolio-bank", "bases-compare", "acct-treatment"].includes(id)) return true; // need a saved portfolio
     if (id === "notes" && focused?.kind === "grid") return focusedSelection.length === 0;
     if (focused?.kind === "grid" && ["detail", "history", "view-smf", "cross-ref", "view-ta", "issuer"].includes(id)) return !targetSec;
     return false;
   };
 
   const newPortfolio = () => openBase({ kind: "portfolio", title: TITLES.portfolio });
+  const openPortfolio = (code: string) => openBase({ kind: "portfolio", code, title: `Portfolio ${code}` });
 
-  const onCommand = (id: string, anchor?: HTMLElement) => {
+  const onCommand = (id: string) => {
     const sec = targetSec;
     switch (id) {
-      case "portfolios": {
-        const r = anchor?.getBoundingClientRect();
-        return setMenu({
-          x: r?.left ?? 260,
-          y: r?.bottom ?? 120,
-          items: [
-            { label: "New portfolio", icon: <FilePlus2 size={14} />, onSelect: newPortfolio },
-            { label: "View portfolio", icon: <FolderOpen size={14} />, onSelect: () => notify("View portfolio is not part of the prototype") },
-          ],
-        });
+      case "new-portfolio":
+        return newPortfolio();
+      case "view-portfolio": {
+        /* From a transaction, its own portfolio. Anywhere else, ask which one. */
+        const own = focused?.kind === "ta" ? rows.find((r) => r.ta === focused.ta)?.portfolio : undefined;
+        return own ? openPortfolio(own) : setFinding("portfolio");
       }
+      case "expand-all":
+        return setAllPanels(true);
+      case "collapse-all":
+        return setAllPanels(false);
       case "detail":
-        return sec ? openFor("detail", sec) : setFinding(true);
+        return sec ? openFor("detail", sec) : setFinding("all");
       case "history":
-        return sec ? openFor("history", sec) : setFinding(true);
+        return sec ? openFor("history", sec) : setFinding("all");
       case "view-smf":
-        return sec ? openFor("smf", sec) : setFinding(true);
+        return sec ? openFor("smf", sec) : setFinding("all");
+      case "view-ta":
+        return targetTa !== undefined ? openTa(targetTa) : notify("Tick a transaction in a grid first");
       case "notes":
         if (focused?.kind === "grid" && focusedSelection[0]) return setNotesOpen((o) => ({ ...o, [focused.id]: focusedSelection[0].ta }));
         return notify("This command is not part of the prototype");
       case "quick-find":
-        return setFinding(true);
+        return setFinding("all");
       case "post":
         return post(focusedSelection);
       case "reverse":
@@ -487,7 +516,7 @@ export default function KeelShell() {
   };
   const setPins = (fn: (pins: PaneSpec[]) => PaneSpec[]) => setSpaces((all) => all.map((s) => (s.id === spaceId ? { ...s, pins: fn(s.pins) } : s)));
   const pinTab = (tab: Tab) => {
-    const pin: PaneSpec = { kind: tab.kind, title: tab.title, secId: tab.secId, grid: tab.grid };
+    const pin: PaneSpec = { kind: tab.kind, title: tab.title, secId: tab.secId, grid: tab.grid, ta: tab.ta, code: tab.code };
     setPins((pins) => (pins.some((p) => keyOf(p) === keyOf(pin)) ? pins : [...pins, pin]));
     if (tab.groupId) dispatch({ type: "addToGroup", id: tab.id, groupId: null });
   };
@@ -501,7 +530,7 @@ export default function KeelShell() {
   /* Alt shortcuts. Uses key positions, since Alt types other characters on a Mac. */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.altKey || e.metaKey || e.ctrlKey || inPanelMode || compare || finding || menu) return;
+      if (!e.altKey || e.metaKey || e.ctrlKey || inPanelMode || compare || finding) return;
       if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable], [role=dialog], [role=menu]")) return;
       const digit = /^Digit([1-9])$/.exec(e.code)?.[1];
       if (digit && e.shiftKey) {
@@ -543,6 +572,9 @@ export default function KeelShell() {
             rows={rows}
             setSelection={setSelection}
             onOpen={openFor}
+            onOpenTa={openTa}
+            onOpenPortfolio={openPortfolio}
+            onCount={onCount}
             onPost={post}
             onReverse={reverse}
             onDelete={remove}
@@ -567,15 +599,26 @@ export default function KeelShell() {
         return <SecurityMaster secId={tab.secId!} />;
       case "history":
         return <TransactionHistory secId={tab.secId!} />;
+      case "ta":
+        return (
+          <TransactionRecord
+            row={rows.find((r) => r.ta === tab.ta)}
+            onPost={post}
+            onNotify={notify}
+            onClose={tab.id === "peek" ? undefined : () => dispatch({ type: "close", id: tab.id })}
+          />
+        );
       case "portfolio":
         return (
           <PortfolioSetup
+            key={tab.code}
+            initial={PORTFOLIOS.find((p) => p.code === tab.code)}
             onSaved={(abbr) => notify(`Portfolio ${abbr} saved`)}
             onCancel={() => dispatch({ type: "close", id: tab.id })}
           />
         );
       case "start":
-        return <StartView rows={rows} onPost={post} onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />;
+        return <StartView rows={rows} onPost={post} onQuickFind={() => setFinding("all")} onOpenGrid={openGrid} onOpen={openFor} />;
     }
   };
 
@@ -631,7 +674,7 @@ export default function KeelShell() {
           activeGrid={activeGrid}
           waiting={rows.filter((r) => r.status === "Not Posted").length}
           onOpenGrid={openGrid}
-          onQuickFind={() => setFinding(true)}
+          onQuickFind={() => setFinding("all")}
           onNewTab={newTab}
           posted={rows.filter((r) => r.status === "Posted").length}
           total={rows.filter((r) => r.status !== "Deleted").length}
@@ -672,7 +715,8 @@ export default function KeelShell() {
           mode={ribbonMode}
           onMode={setRibbonMode}
           context={focused?.kind}
-          contextHint={compare ? `${compare.secIds.length} securities` : focused?.secId}
+          contextClass={targetSec ? securityInfo(targetSec).assetClass : undefined}
+          contextHint={compare ? `${compare.secIds.length} securities` : focused?.kind === "ta" ? String(focused.ta) : (focused?.code ?? focused?.secId)}
           selected={ribbonTab}
           onSelect={setRibbonTab}
           collapsed={ribbonCollapsed}
@@ -692,7 +736,7 @@ export default function KeelShell() {
                 dispatch={dispatch}
                 focused={focused}
                 splitVisible={!!layout}
-                onQuickFind={() => setFinding(true)}
+                onQuickFind={() => setFinding("all")}
                 selectedSecIds={[...new Set(focusedSelection.map((r) => r.secId))]}
                 onCompare={startCompare}
               />
@@ -816,7 +860,7 @@ export default function KeelShell() {
 
               {(inPanelMode ? !baseTab && !peek : state.tabs.length === 0) && (
                 <div className="flex flex-1 items-center justify-center">
-                  <StartView rows={rows} onPost={post} onQuickFind={() => setFinding(true)} onOpenGrid={openGrid} onOpen={openFor} />
+                  <StartView rows={rows} onPost={post} onQuickFind={() => setFinding("all")} onOpenGrid={openGrid} onOpen={openFor} />
                 </div>
               )}
 
@@ -836,12 +880,12 @@ export default function KeelShell() {
                 />
               )}
             </div>
+            <StatusBar count={countedGrid && counts[countedGrid.id]} />
           </main>
         </div>
 
-        {finding && <QuickFind onClose={() => setFinding(false)} onOpen={openFor} onOpenGrid={openGrid} />}
+        {finding && <QuickFind scope={finding} onClose={() => setFinding(false)} onOpen={openFor} onOpenGrid={openGrid} onOpenPortfolio={openPortfolio} />}
 
-        {menu && <Menu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
 
         {toast && (
           <div role="status" className="keel-ink k-rise fixed bottom-6 left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/40">
@@ -868,12 +912,15 @@ export default function KeelShell() {
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, setSelection, onOpen, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
+  tab, rows, setSelection, onOpen, onOpenTa, onOpenPortfolio, onCount, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
 }: {
   tab: Tab;
   rows: Transaction[];
   setSelection: React.Dispatch<React.SetStateAction<Record<string, Transaction[]>>>;
   onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) => void;
+  onOpenTa: (ta: number) => void;
+  onOpenPortfolio: (code: string) => void;
+  onCount: (tabId: string, count: GridCount) => void;
   onPost: (r: Transaction[]) => void;
   onReverse: (r: Transaction[]) => void;
   onDelete: (r: Transaction[]) => void;
@@ -888,12 +935,17 @@ function GridTab({
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
   const data = useMemo(() => rows.filter(inView(tab.grid)), [rows, tab.grid]);
+  const report = useCallback((c: GridCount) => onCount(tab.id, c), [onCount, tab.id]);
   return (
     <TransactionsGrid
       title={tab.title}
       rows={data}
       onSelectionChange={onSelectionChange}
       onOpen={onOpen}
+      onOpenTa={onOpenTa}
+      onOpenPortfolio={onOpenPortfolio}
+      total={VIEW_TOTALS[tab.grid ?? ""]}
+      onCount={report}
       onPost={onPost}
       onReverse={onReverse}
       onDelete={onDelete}

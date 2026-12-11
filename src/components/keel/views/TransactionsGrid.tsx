@@ -15,19 +15,22 @@
  * - Double-click a row (or use its menu) to open Detail Analysis. Hold Shift
  *   to open it in split view beside the grid. */
 
-import { ListItemIcon, MenuItem, Tooltip } from "@mui/material";
 import clsx from "clsx";
-import { ChevronRight, CircleCheck, ListChecks, Download, FileSearch, GitCompareArrows, History, Printer, RefreshCw, ScanSearch, StickyNote, Trash2, Undo2, X } from "lucide-react";
+import {
+  Briefcase, Building2, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FilePlus2, FileSearch, GitCompareArrows, History, Layers, Link2, ListChecks,
+  Printer, Receipt, RefreshCw, ScanSearch, Search, StickyNote, Trash2, Undo2, User, X,
+} from "lucide-react";
 import {
   MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
   useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
 } from "material-react-table";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageBar } from "../record";
+import type { GridCount } from "../StatusBar";
 import type { Note, PostedStatus, Transaction, ViewKind } from "../types";
 import { NotesPanel, type NoteDraft } from "./NotesPanel";
 import { closeState, compact, fmtUnits, mrtDefaults } from "../tokens";
-import { Skyline } from "../CloseLine";
-import { Button, Kbd, Num, Segmented, StatusChip } from "../ui";
+import { Button, IconButton, Kbd, Menu, Num, Segmented, StatusChip, type MenuItem as MenuEntry } from "../ui";
 
 export type Filter = "all" | PostedStatus;
 
@@ -53,6 +56,10 @@ export function TransactionsGrid({
   rows,
   onSelectionChange,
   onOpen,
+  onOpenTa,
+  onOpenPortfolio,
+  total,
+  onCount,
   onPost,
   onReverse,
   onDelete,
@@ -66,6 +73,13 @@ export function TransactionsGrid({
   rows: Transaction[];
   onSelectionChange: (rows: Transaction[]) => void;
   onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean; keep?: boolean }) => void;
+  /** Opens one transaction's record. */
+  onOpenTa: (ta: number) => void;
+  onOpenPortfolio: (code: string) => void;
+  /** Rows that match in the ledger, when that is more than the grid can show. */
+  total?: number;
+  /** Reports the row counts, for the status bar. */
+  onCount?: (count: GridCount) => void;
   onPost: (rows: Transaction[]) => void;
   onReverse: (rows: Transaction[]) => void;
   onDelete: (rows: Transaction[]) => void;
@@ -84,6 +98,9 @@ export function TransactionsGrid({
   const setFilter = status?.onChange ?? setOwnFilter;
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
   const [refreshed, setRefreshed] = useState("8:53 AM");
+  const [rowMenu, setRowMenu] = useState<{ x: number; y: number; row: Transaction } | null>(null);
+  const [capNoted, setCapNoted] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const [savedSig, setSavedSig] = useState(DEFAULT_SIG);
 
   const counts = useMemo(() => {
@@ -212,6 +229,10 @@ export function TransactionsGrid({
     },
     muiTableBodyRowProps: ({ row }) => ({
       hover: true,
+      onContextMenu: (e) => {
+        e.preventDefault();
+        setRowMenu({ x: e.clientX, y: e.clientY, row: row.original });
+      },
       onClick: (e) => {
         if (!preview || (e.target as HTMLElement).closest("button, input, a")) return;
         preview.onRow(row.original);
@@ -226,23 +247,17 @@ export function TransactionsGrid({
         ...(row.original.status === "Deleted" && { "& td": { color: "var(--color-neutral-400)" } }),
       },
     }),
-    renderRowActionMenuItems: ({ row, closeMenu }) => [
-      <MenuItem key="d" dense onClick={() => (onOpen("detail", row.original.secId), closeMenu())}>
-        <ListItemIcon><ScanSearch size={15} /></ListItemIcon>Detail analysis
-      </MenuItem>,
-      <MenuItem key="h" dense onClick={() => (onOpen("history", row.original.secId), closeMenu())}>
-        <ListItemIcon><History size={15} /></ListItemIcon>Transaction history
-      </MenuItem>,
-      <MenuItem key="s" dense onClick={() => (onOpen("smf", row.original.secId), closeMenu())}>
-        <ListItemIcon><FileSearch size={15} /></ListItemIcon>Security master
-      </MenuItem>,
-      <MenuItem key="n" dense onClick={() => (openNotes(row.original.ta), closeMenu())}>
-        <ListItemIcon><StickyNote size={15} /></ListItemIcon>Notes
-      </MenuItem>,
-      <MenuItem key="p" dense disabled={row.original.status !== "Not Posted"} onClick={() => (onPost([row.original]), closeMenu())}>
-        <ListItemIcon><CircleCheck size={15} /></ListItemIcon>Post
-      </MenuItem>,
-    ],
+    renderRowActions: ({ row }) => (
+      <IconButton
+        label={`Actions for transaction ${row.original.ta}`}
+        onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect();
+          setRowMenu({ x: r.right - ROW_MENU_W, y: r.bottom + 2, row: row.original });
+        }}
+      >
+        <Ellipsis size={15} />
+      </IconButton>
+    ),
     renderToolbarInternalActions: ({ table }) => {
       const sig = signature(table, filter);
       return (
@@ -277,7 +292,7 @@ export function TransactionsGrid({
           )}
           {/* A pane in a layout is short on width: keep only what shapes the list. */}
           <div className="contents group-data-paned/pane:@max-5xl:hidden">
-          <ToolButton
+          <IconButton size="md"
             label="Refresh"
             onClick={() => {
               setRefreshed(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }));
@@ -285,8 +300,8 @@ export function TransactionsGrid({
             }}
           >
             <RefreshCw size={16} strokeWidth={1.7} />
-          </ToolButton>
-          <ToolButton
+          </IconButton>
+          <IconButton size="md"
             label="Export rows to CSV"
             onClick={() => {
               const n = exportCsv(title, table.getPrePaginationRowModel().rows.map((r) => r.original));
@@ -294,10 +309,10 @@ export function TransactionsGrid({
             }}
           >
             <Download size={16} strokeWidth={1.7} />
-          </ToolButton>
-          <ToolButton label="Print" onClick={() => onNotify("Print is not part of the prototype")}>
+          </IconButton>
+          <IconButton size="md" label="Print" onClick={() => onNotify("Print is not part of the prototype")}>
             <Printer size={16} strokeWidth={1.7} />
-          </ToolButton>
+          </IconButton>
           <span className="mx-1.5 h-5 w-px bg-neutral-200" />
           </div>
           <MRT_ToggleFiltersButton table={table} />
@@ -323,9 +338,6 @@ export function TransactionsGrid({
     ),
     renderBottomToolbar: () => (
       <div className="flex h-9 items-center gap-4 overflow-hidden border-t border-neutral-100 bg-white px-3 text-[12px] whitespace-nowrap text-neutral-500">
-        <span>
-          <span className="font-medium text-neutral-800 tabular-nums">{table.getFilteredRowModel().rows.length}</span> of {rows.length} rows
-        </span>
         {selected.length > 0 && (
           <span>
             Selected cash <Num v={selected.reduce((a, r) => a + r.settleCash, 0)} className="font-medium text-neutral-800" />
@@ -338,8 +350,42 @@ export function TransactionsGrid({
 
   useEffect(() => preview?.onListed(table.getRowModel().rows.map((r) => r.original)));
 
+  const shown = table.getFilteredRowModel().rows.length;
+  const capped = total !== undefined && total > rows.length;
+  /* At the row limit the count is out of everything in the ledger, not only the rows loaded. */
+  const outOf = capped ? total : rows.length;
+  useEffect(() => onCount?.({ shown, total: outOf, selected: selected.length, capped }), [onCount, shown, outOf, selected.length, capped]);
+
+  const focusSearch = useCallback(() => root.current?.querySelector<HTMLInputElement>('input[placeholder="Search"]')?.focus(), []);
+  const off = () => onNotify("This command is not part of the prototype");
+  const menuFor = (r: Transaction): MenuEntry[] => [
+    { label: "View transaction", icon: <Receipt size={14} />, onSelect: () => onOpenTa(r.ta) },
+    { label: "Post", icon: <CircleCheck size={14} />, disabled: r.status !== "Not Posted", onSelect: () => onPost([r]) },
+    { label: "View block", icon: <Layers size={14} />, disabled: true },
+    { kind: "separator" },
+    { label: "Review status", icon: <Eye size={14} />, items: ["Reviewed", "Not reviewed", "Needs attention"].map((label) => ({ label, onSelect: off })) },
+    { label: "New transaction", icon: <FilePlus2 size={14} />, items: NEW_TRANSACTION.map((label) => ({ label, onSelect: off })) },
+    { kind: "separator" },
+    { label: "View security master", icon: <FileSearch size={14} />, onSelect: () => onOpen("smf", r.secId) },
+    { label: "View issuer", icon: <Building2 size={14} />, onSelect: off },
+    { label: "View creditor", icon: <User size={14} />, onSelect: off },
+    { label: "View portfolio", icon: <Briefcase size={14} />, onSelect: () => onOpenPortfolio(r.portfolio) },
+    { kind: "separator" },
+    { label: "Cross reference", icon: <Link2 size={14} />, onSelect: off },
+    { label: "Transaction history", icon: <History size={14} />, onSelect: () => onOpen("history", r.secId) },
+    { label: "Income transaction history", icon: <History size={14} />, onSelect: off },
+    { label: "Consolidated transaction history", icon: <History size={14} />, onSelect: off },
+    { label: "Detail analysis", icon: <ScanSearch size={14} />, onSelect: () => onOpen("detail", r.secId) },
+    { label: "Notes", icon: <StickyNote size={14} />, onSelect: () => openNotes(r.ta) },
+    { kind: "separator" },
+    { label: "Print", icon: <Printer size={14} />, onSelect: () => onNotify("Print is not part of the prototype") },
+    { label: "Export", icon: <Download size={14} />, onSelect: () => onNotify(`${exportCsv(title, [r])} row exported to CSV`) },
+    { label: "Quick search", icon: <Search size={14} />, onSelect: focusSearch },
+  ];
+
   return (
-    <div className="@container relative flex h-full min-h-0 flex-col bg-white">
+    <div ref={root} className="@container relative flex h-full min-h-0 flex-col bg-white">
+      {rowMenu && <Menu width={ROW_MENU_W} x={rowMenu.x} y={rowMenu.y} items={menuFor(rowMenu.row)} onClose={() => setRowMenu(null)} />}
       {/* View header: where you are, and how far the close has got. */}
       <header className="flex group-data-paned/pane:hidden shrink-0 items-stretch border-b border-neutral-200">
         <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1 py-3 pr-6 pl-4">
@@ -356,11 +402,6 @@ export function TransactionsGrid({
               <span className={clsx("font-display text-[26px]", close.done ? "text-keel" : "text-neutral-950")}>{close.posted}</span>
               <span className="k-num text-[12px] text-neutral-500">/ {close.total}</span>
             </p>
-          </div>
-          <div className="relative min-w-0 flex-1 overflow-hidden">
-            <Skyline rows={rows} picked={rowSelection} onPick={(r) => setRowSelection((s) => ({ ...s, [String(r.ta)]: !s[String(r.ta)] }))} />
-            <span className="block h-px bg-neutral-300" />
-            {close.done && <span key="sweep" className="k-sweep pointer-events-none absolute inset-0 bg-linear-to-r from-transparent via-keel/25 to-transparent" />}
           </div>
         </div>
 
@@ -386,6 +427,11 @@ export function TransactionsGrid({
           )}
         </div>
       </header>
+      {capped && !capNoted && (
+        <MessageBar tone="warning" onClose={() => setCapNoted(true)}>
+          More rows match than can be shown: {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")}. Filter or search to narrow the list.
+        </MessageBar>
+      )}
       <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 group-data-paned/pane:@max-5xl:[&_.MuiTextField-root]:!w-[132px] [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
           <MaterialReactTable table={table} />
@@ -458,17 +504,11 @@ function Figure({ label, value, sub, tone, className }: { label: string; value: 
   );
 }
 
-/* ── Table tools ──────────────────────────────────────────────────── */
+/* Wide enough for the row menu's longest label. */
+const ROW_MENU_W = 272;
 
-function ToolButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
-  return (
-    <Tooltip title={label}>
-      <button type="button" aria-label={label} onClick={onClick} className="flex h-8 w-8 items-center justify-center text-neutral-600 hover:bg-neutral-100 hover:text-neutral-950 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-keel">
-        {children}
-      </button>
-    </Tooltip>
-  );
-}
+/* The kinds of transaction the row menu can start. */
+const NEW_TRANSACTION = ["Security", "Swaps", "FRA", "Fee income", "Manager cash", "Mortgage loan", "Shareholder", "FX forwards", "Cash", "Add link"];
 
 /* A view is "changed" when its sort, filters, search or columns differ from
  * the saved one. */

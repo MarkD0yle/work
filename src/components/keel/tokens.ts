@@ -4,7 +4,7 @@
 
 import { createTheme } from "@mui/material/styles";
 import { createElement } from "react";
-import {
+import { Receipt,
   ArrowDown, Check, ChevronsUpDown, Columns3, Ellipsis, EyeOff, FileSearch, FolderOpen, GripVertical, History, LayoutGrid, ListFilter,
   Maximize2, Minimize2, Minus, Pin, Rows3, ScanSearch, Search, Table2, X,
   type LucideIcon,
@@ -229,7 +229,7 @@ export function closeState(rows: Transaction[]) {
 }
 
 export const inputCls =
-  "h-8 w-full border border-neutral-300 bg-white px-2 text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-keel focus:ring-1 focus:ring-keel";
+  "h-8 w-full border border-neutral-300 bg-white px-2 text-[13px] text-neutral-900 outline-none placeholder:text-neutral-400 focus:border-keel focus:ring-1 focus:ring-keel disabled:bg-neutral-50 disabled:text-neutral-400";
 
 /* ── Tabs ─────────────────────────────────────────────────────────── */
 
@@ -243,4 +243,5 @@ export const KIND_ICON: Record<ViewKind, typeof Table2> = {
   smf: FileSearch,
   history: History,
   portfolio: FolderOpen,
+  ta: Receipt,
 };

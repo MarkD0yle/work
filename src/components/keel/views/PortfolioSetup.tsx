@@ -10,14 +10,17 @@
  *   say why they are locked, and unlock when the portfolio type changes.
  * - Every section stays mounted, so moving between sections never loses input. */
 
-import clsx from "clsx";
-import { createPortal } from "react-dom";
-import { SectionSlotContext } from "../sectionSlot";
-import { ChevronRight, CircleAlert, CircleCheck, Lock, Plus, Save, Search, X } from "lucide-react";
-import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef, type MRT_RowData } from "material-react-table";
-import { useMemo, useRef, useContext, useState, type ReactNode } from "react";
-import { inputCls, mrtDefaults } from "../tokens";
-import { Button, Card } from "../ui";
+import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Save } from "lucide-react";
+import type { MRT_ColumnDef } from "material-react-table";
+import { useMemo, useRef, useState } from "react";
+import { Checkbox, ControlRow, DateInput, Field, LookupField, NumberInput, Select, TextInput } from "../form";
+import {
+  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, StatusTag,
+  type SectionItem,
+} from "../record";
+import type { Portfolio } from "../lookupData";
+import { EditableGrid, SubGrid } from "../SubGrid";
+import { Button, IconButton, Segmented } from "../ui";
 
 /* ── Reference data (sample) ──────────────────────────────────────── */
 
@@ -36,7 +39,7 @@ const MANAGER_GROUPS = ["Core", "Credit", "Rates", "External"];
 type SectionId =
   | "detail" | "accounting" | "cash" | "pricing" | "segmentation" | "funds" | "stif" | "status" | "user" | "country" | "investor";
 
-const SECTIONS: { id: SectionId; label: string; required?: boolean }[] = [
+const SECTIONS: SectionItem<SectionId>[] = [
   { id: "detail", label: "Portfolio detail", required: true },
   { id: "accounting", label: "Accounting" },
   { id: "cash", label: "Cash" },
@@ -62,7 +65,16 @@ const REQUIRED_LABELS: Record<keyof Required, string> = {
   fiscalYearEnd: "Current fiscal year end",
 };
 
-export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) => void; onCancel: () => void }) {
+export function PortfolioSetup({
+  initial,
+  onSaved,
+  onCancel,
+}: {
+  /** An existing portfolio to open. Without one the screen sets up a new portfolio. */
+  initial?: Portfolio;
+  onSaved: (abbr: string) => void;
+  onCancel: () => void;
+}) {
   const [section, setSectionRaw] = useState<SectionId>("detail");
   const scroller = useRef<HTMLDivElement>(null);
   const setSection = (id: SectionId) => {
@@ -70,12 +82,21 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
     scroller.current?.scrollTo({ top: 0 });
   };
   const [req, setReq] = useState<Required>({
-    abbr: "", type: "", country: "", currency: "", chart: "1 · Chart 1", periodEnd: "2026-12-10", fiscalYearEnd: "",
+    abbr: initial?.code ?? "", type: initial?.type ?? "", country: initial?.country ?? "", currency: initial?.currency ?? "",
+    chart: "1 · Chart 1", periodEnd: "2026-12-10", fiscalYearEnd: initial ? "2026-12-31" : "",
   });
+  const [legalName, setLegalName] = useState("");
+  const [status, setStatus] = useState("—");
   const [tried, setTried] = useState(false);
   const [dirty, setDirty] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(!!initial);
   const [confirming, setConfirming] = useState(false);
+
+  /* A lookup pick changes the form without a change event. */
+  const touch = () => {
+    setDirty(true);
+    setSaved(false);
+  };
 
   const missing = (Object.keys(req) as (keyof Required)[]).filter((k) => !req[k].trim());
   const set = (k: keyof Required) => (v: string) => {
@@ -101,182 +122,146 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
   };
   const cancel = () => (dirty ? setConfirming(true) : onCancel());
 
-  /* With vertical tabs the section list sits under this screen's tab in the sidebar. */
-  const slot = useContext(SectionSlotContext);
-  const sectionNav = (
-    <nav aria-label="Portfolio sections" className={slot ? "pb-1 pl-5" : "w-52 shrink-0 overflow-y-auto border-r border-neutral-100 bg-white px-2 py-3"}>
-    {SECTIONS.map((s) => {
-      const why = locked[s.id];
-      return (
-        <button
-          key={s.id}
-          type="button"
-          disabled={!!why}
-          title={why}
-          onClick={() => setSection(s.id)}
-          aria-current={section === s.id}
-          className={clsx(
-            "flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]",
-            why
-              ? "cursor-not-allowed text-neutral-400"
-              : section === s.id
-                ? "bg-neutral-200/70 font-medium text-neutral-950"
-                : slot ? "text-neutral-600 hover:bg-neutral-200/60 hover:text-neutral-900" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
-          )}
-        >
-          <span className="flex-1 truncate">
-            {s.label}
-            {s.required && <span className="ml-0.5 text-rose-600">*</span>}
-          </span>
-          {why && <Lock size={11} />}
-          {s.required &&
-            (missing.length ? (
-              <span className={clsx("px-1 text-[11px] font-medium tabular-nums", tried ? "bg-rose-100 text-rose-800" : "bg-neutral-200 text-neutral-700")}>
-                {missing.length}
-              </span>
-            ) : (
-              <CircleCheck size={13} className="text-emerald-600" />
-            ))}
-        </button>
-      );
-    })}
-    <p className={clsx("mt-3 px-2 text-[11px] leading-relaxed text-neutral-400", slot && "hidden")}>
-      Only Portfolio detail has required fields. The other sections start with defaults.
-    </p>
-  </nav>
-  );
+  const sections = SECTIONS.map((sec) => ({
+    ...sec,
+    locked: locked[sec.id],
+    trailing:
+      sec.required &&
+      (missing.length ? (
+        <span className={tried ? "bg-rose-100 px-1 text-[11px] font-medium text-rose-800 tabular-nums" : "bg-neutral-200 px-1 text-[11px] font-medium text-neutral-700 tabular-nums"}>{missing.length}</span>
+      ) : (
+        <CircleCheck size={13} className="text-emerald-600" />
+      )),
+  }));
 
   return (
-    <div
-      className="flex h-full min-h-0 flex-col bg-white"
+    <RecordScreen
       onChangeCapture={() => {
         setDirty(true);
         setSaved(false);
       }}
     >
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
-        <span className="text-neutral-500">Portfolios</span>
-        <ChevronRight size={13} className="text-neutral-300" />
-        <h2 className="font-medium text-neutral-900">{req.abbr.trim() || "New portfolio"}</h2>
-        {saved ? (
-          <span className="inline-flex items-center gap-1 text-[12px] text-neutral-500"><CircleCheck size={13} className="text-emerald-600" /> Saved</span>
-        ) : (
-          <span className="bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">Not saved</span>
-        )}
-      </header>
+      <RecordHeader
+        kind="Portfolios"
+        title={req.abbr.trim() || "New portfolio"}
+        status={
+          saved ? (
+            <span className="inline-flex items-center gap-1 text-[12px] text-neutral-500"><CircleCheck size={13} className="text-emerald-600" /> Saved</span>
+          ) : (
+            <StatusTag>Not saved</StatusTag>
+          )
+        }
+      />
 
-      <div className="flex min-h-0 flex-1">
-        {slot ? createPortal(sectionNav, slot) : sectionNav}
+      <RecordColumns>
+        <SectionList
+          label="Portfolio sections"
+          sections={sections}
+          current={section}
+          onSelect={setSection}
+          note="Only Portfolio detail has required fields. The other sections start with defaults."
+        />
+        <RecordBody scrollRef={scroller}>
+            <SectionPane on={section === "detail"}>
+              <Panel title="Identity">
+                <FormGrid>
+                  <Field label="Abbreviation" required error={err("abbr")} hint="Short code used across grids, e.g. GLB-FI-D">
+                    <TextInput mono value={req.abbr} onChange={(e) => set("abbr")(e.target.value.toUpperCase())} maxLength={12} autoFocus={!initial} invalid={err("abbr")} />
+                  </Field>
+                  <Field label="Type" required error={err("type")}>
+                    <Select value={req.type} onChange={set("type")} options={TYPES} placeholder="Choose a type" invalid={err("type")} />
+                  </Field>
+                  <Field label="Portfolio number" hint="Leave blank to assign the next number">
+                    <NumberInput placeholder="Assigned on save" inputMode="numeric" />
+                  </Field>
+                  <Field label="Short name"><TextInput defaultValue={initial?.name} /></Field>
+                  <Field label="Long name" wide><TextInput /></Field>
+                  <Field label="Legal entity identifier (LEI)" group>
+                    <LookupField placeholder="20 characters" maxLength={20} lookup="lei" lookupLabel="Look up LEI" onPick={(row) => { setLegalName(row.name); touch(); }} />
+                  </Field>
+                  <Field label="Legal name" wide value={legalName} hint="Filled in from the LEI" />
+                  <Field label="Country" required error={err("country")}>
+                    <Select value={req.country} onChange={set("country")} options={COUNTRIES} placeholder="Choose a country" invalid={err("country")} />
+                  </Field>
+                  <Field label="State"><Select options={["—", "California", "Massachusetts", "New York", "Texas"]} disabled={req.country !== "United States"} /></Field>
+                  <Field label="Currency" required error={err("currency")}>
+                    <Select value={req.currency} onChange={set("currency")} options={CURRENCIES} placeholder="Choose a currency" invalid={err("currency")} />
+                  </Field>
+                </FormGrid>
+              </Panel>
 
-        <div ref={scroller} className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto max-w-[980px] px-6 py-5">
-            <Pane on={section === "detail"}>
-              <Card title="Identity">
-                <Grid>
-                  <F label="Abbreviation" required error={err("abbr")} hint="Short code used across grids, e.g. GLB-FI-D">
-                    <input value={req.abbr} onChange={(e) => set("abbr")(e.target.value.toUpperCase())} maxLength={12} autoFocus className={clsx(inputCls, "font-mono", err("abbr") && errCls)} />
-                  </F>
-                  <F label="Type" required error={err("type")}>
-                    <Pick value={req.type} onChange={set("type")} options={TYPES} placeholder="Choose a type" error={err("type")} />
-                  </F>
-                  <F label="Portfolio number" hint="Leave blank to assign the next number">
-                    <input className={clsx(inputCls, "tabular-nums")} placeholder="Assigned on save" inputMode="numeric" />
-                  </F>
-                  <F label="Short name"><input className={inputCls} /></F>
-                  <F label="Long name" wide><input className={inputCls} /></F>
-                  <F label="Legal entity identifier (LEI)">
-                    <div className="flex">
-                      <input className={clsx(inputCls, "font-mono")} placeholder="20 characters" maxLength={20} />
-                      <button type="button" title="Look up LEI" aria-label="Look up LEI" className="-ml-px flex h-8 w-8 shrink-0 items-center justify-center border border-neutral-300 text-neutral-500 hover:bg-neutral-50">
-                        <Search size={14} />
-                      </button>
-                    </div>
-                  </F>
-                  <F label="Legal name" wide><input className={inputCls} /></F>
-                  <F label="Country" required error={err("country")}>
-                    <Pick value={req.country} onChange={set("country")} options={COUNTRIES} placeholder="Choose a country" error={err("country")} />
-                  </F>
-                  <F label="State"><Sel options={["—", "California", "Massachusetts", "New York", "Texas"]} /></F>
-                  <F label="Currency" required error={err("currency")}>
-                    <Pick value={req.currency} onChange={set("currency")} options={CURRENCIES} placeholder="Choose a currency" error={err("currency")} />
-                  </F>
-                </Grid>
-              </Card>
+              <Panel title="Ledger and calendar">
+                <FormGrid>
+                  <Field label="Chart of accounts" required error={err("chart")}>
+                    <Select value={req.chart} onChange={set("chart")} options={["1 · Chart 1", "2 · Chart 2"]} placeholder="Choose a chart" invalid={err("chart")} />
+                  </Field>
+                  <Field label="Current period end" required error={err("periodEnd")}>
+                    <DateInput value={req.periodEnd} onChange={(e) => set("periodEnd")(e.target.value)} invalid={err("periodEnd")} />
+                  </Field>
+                  <Field label="Current fiscal year end" required error={err("fiscalYearEnd")}>
+                    <DateInput value={req.fiscalYearEnd} onChange={(e) => set("fiscalYearEnd")(e.target.value)} invalid={err("fiscalYearEnd")} />
+                  </Field>
+                  <Field label="Ledger date"><Select options={["Settlement date", "Trade date"]} /></Field>
+                  <Field label="Holiday schedule" group><LookupField name="" lookup="holiday" lookupLabel="Look up holiday schedule" onPick={touch} /></Field>
+                  <Field label="Inception date"><DateInput /></Field>
+                </FormGrid>
+              </Panel>
 
-              <Card title="Ledger and calendar">
-                <Grid>
-                  <F label="Chart of accounts" required error={err("chart")}>
-                    <Pick value={req.chart} onChange={set("chart")} options={["1 · Chart 1", "2 · Chart 2"]} placeholder="Choose a chart" error={err("chart")} />
-                  </F>
-                  <F label="Current period end" required error={err("periodEnd")}>
-                    <input type="date" value={req.periodEnd} onChange={(e) => set("periodEnd")(e.target.value)} className={clsx(inputCls, err("periodEnd") && errCls)} />
-                  </F>
-                  <F label="Current fiscal year end" required error={err("fiscalYearEnd")}>
-                    <input type="date" value={req.fiscalYearEnd} onChange={(e) => set("fiscalYearEnd")(e.target.value)} className={clsx(inputCls, err("fiscalYearEnd") && errCls)} />
-                  </F>
-                  <F label="Ledger date"><Sel options={["Settlement date", "Trade date"]} /></F>
-                  <F label="Holiday schedule"><Sel options={["—", "US bank holidays", "UK bank holidays", "TARGET"]} /></F>
-                  <F label="Inception date"><input type="date" className={inputCls} /></F>
-                </Grid>
-              </Card>
+              <BasesGrid />
 
-              <Card title="Accounting bases" actions={<span className="text-[12px] text-neutral-400">Priority sets the order bases are processed</span>}>
-                <BasisTable />
-              </Card>
+              <PanelRow>
+                <Panel title="Default methods">
+                  <FormGrid two>
+                    <Field label="Lot selection"><Select options={["Average stat cost", "FIFO", "LIFO", "Specific lot"]} /></Field>
+                    <Field label="Book"><Select options={["Amortized value", "Market value", "Cost"]} /></Field>
+                    <Field label="Amortization"><Select options={["Scientific", "Straight line"]} /></Field>
+                    <Field label="Prospective book value treatment"><Select options={["All valuation close records", "Latest close record"]} /></Field>
+                  </FormGrid>
+                </Panel>
+                <Panel title="Trade defaults">
+                  <FormGrid two>
+                    <Field label="Location"><Select options={["—", "Main custody", "Tri-party"]} /></Field>
+                    <Field label="Broker"><Select options={["—", "House broker"]} /></Field>
+                    <Field label="Manager"><Select options={["—", ...MANAGER_GROUPS]} /></Field>
+                  </FormGrid>
+                </Panel>
+              </PanelRow>
 
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card title="Default methods">
-                  <Grid two>
-                    <F label="Lot selection"><Sel options={["Average stat cost", "FIFO", "LIFO", "Specific lot"]} /></F>
-                    <F label="Book"><Sel options={["Amortized value", "Market value", "Cost"]} /></F>
-                    <F label="Amortization"><Sel options={["Scientific", "Straight line"]} /></F>
-                    <F label="Prospective book value treatment"><Sel options={["All valuation close records", "Latest close record"]} /></F>
-                  </Grid>
-                </Card>
-                <Card title="Trade defaults">
-                  <Grid two>
-                    <F label="Location"><Sel options={["—", "Main custody", "Tri-party"]} /></F>
-                    <F label="Broker"><Sel options={["—", "House broker"]} /></F>
-                    <F label="Manager"><Sel options={["—", ...MANAGER_GROUPS]} /></F>
-                  </Grid>
-                </Card>
-              </div>
+              <Panel title="Performance and tax">
+                <FormGrid>
+                  <Field label="Calculation method"><Select options={["IRR", "Modified Dietz", "Time-weighted"]} /></Field>
+                  <Field label="Performance date basis"><Select options={["Effective date", "Trade date", "Settlement date"]} /></Field>
+                  <Field label="Tax rate class"><Select options={["—", "Standard", "Exempt"]} /></Field>
+                </FormGrid>
+              </Panel>
+            </SectionPane>
 
-              <Card title="Performance and tax">
-                <Grid>
-                  <F label="Calculation method"><Sel options={["IRR", "Modified Dietz", "Time-weighted"]} /></F>
-                  <F label="Performance date basis"><Sel options={["Effective date", "Trade date", "Settlement date"]} /></F>
-                  <F label="Tax rate class"><Sel options={["—", "Standard", "Exempt"]} /></F>
-                </Grid>
-              </Card>
-            </Pane>
-
-            <Pane on={section === "accounting"}>
+            <SectionPane on={section === "accounting"}>
               <AccountingSection />
-            </Pane>
+            </SectionPane>
 
-            <Pane on={section === "cash"}>
-              <CashSection />
-            </Pane>
+            <SectionPane on={section === "cash"}>
+              <CashSection currency={req.currency} />
+            </SectionPane>
 
-            <Pane on={section === "pricing"}>
+            <SectionPane on={section === "pricing"}>
               <PricingSection />
-            </Pane>
+            </SectionPane>
 
-            <Pane on={section === "segmentation"}>
-              <Card title="Segmentation">
-                <Grid>
-                  <F label="Segmentation status"><Sel options={["Inactive", "Active"]} /></F>
-                  <F label="Options" wide>
-                    <div className="flex h-8 items-center gap-6">
-                      <Check label="Link to tax lot" />
-                      <Check label="Segment at transaction entry" />
-                    </div>
-                  </F>
-                </Grid>
-              </Card>
-              <RowsCard
-                title="Divisions"
+            <SectionPane on={section === "segmentation"}>
+              <Panel title="Segmentation">
+                <FormGrid>
+                  <Field label="Segmentation status" value="Inactive" hint="Becomes active when a division is saved" />
+                  <Field label="Options" wide group>
+                    <ControlRow>
+                      <Checkbox label="Link to tax lot" />
+                      <Checkbox label="Segment at transaction entry" />
+                    </ControlRow>
+                  </Field>
+                </FormGrid>
+              </Panel>
+              <EditableGrid
+                title="Division detail"
                 empty="No divisions. Add one to split the portfolio."
                 columns={[
                   { key: "pct", header: "Percent", width: 100, num: true },
@@ -286,8 +271,8 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
                   { key: "status", header: "Status", width: 130, options: ["Active", "Inactive"] },
                 ]}
               />
-              <RowsCard
-                title="Segments"
+              <EditableGrid
+                title="Segment detail"
                 empty="No segments. Segments sit inside a division."
                 columns={[
                   { key: "div", header: "Division code", width: 130 },
@@ -298,14 +283,16 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
                   { key: "status", header: "Status", width: 130, options: ["Active", "Inactive"] },
                 ]}
               />
-            </Pane>
+            </SectionPane>
 
-            <Pane on={section === "funds"}>
-              <Placeholder title="Mutual funds" text="Pool, reinvestment, shares and NAV settings. Not built in this prototype." />
-            </Pane>
+            <SectionPane on={section === "funds"}>
+              <Panel title="Mutual funds">
+                <PanelNote tall>Pool, reinvestment, shares and NAV settings. Not built in this prototype.</PanelNote>
+              </Panel>
+            </SectionPane>
 
-            <Pane on={section === "stif"}>
-              <RowsCard
+            <SectionPane on={section === "stif"}>
+              <EditableGrid
                 title="STIF elections"
                 empty="No elections. Add one to sweep idle cash into a short-term fund."
                 columns={[
@@ -316,37 +303,37 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
                   { key: "secCcy", header: "Security currency", width: 150, options: ["USD", "EUR", "GBP", "CAD"] },
                 ]}
               />
-            </Pane>
+            </SectionPane>
 
-            <Pane on={section === "status"}>
-              <Card title="Account">
-                <Grid>
-                  <F label="Taxpayer ID"><input className={clsx(inputCls, "font-mono")} /></F>
-                  <F label="Broker account number"><input className={clsx(inputCls, "font-mono")} /></F>
-                  <F label="FINS number"><input className={clsx(inputCls, "font-mono")} /></F>
-                  <F label="Account status"><Sel options={["—", "Open", "Suspended", "Closed"]} /></F>
-                  <F label="Referred by"><input className={inputCls} /></F>
-                  <F label="Maturity / duration"><input className={inputCls} /></F>
-                </Grid>
-              </Card>
-              <div className="grid gap-4 lg:grid-cols-2">
-                <Card title="Values">
-                  <Grid two>
-                    <F label="Inception value"><Num value="0" /></F>
-                    <F label="Commitment amount"><Num value="0.00" /></F>
-                    <F label="Termination date"><input type="date" className={inputCls} /></F>
-                    <F label="Termination value"><Num value="0" /></F>
-                  </Grid>
-                </Card>
-                <Card title="After-tax rates">
-                  <Grid two>
-                    <F label="Stocks %"><Num value="0.0" /></F>
-                    <F label="Taxable fixed income %"><Num value="0.0" /></F>
-                    <F label="Tax-exempt bonds %"><Num value="0.0" /></F>
-                  </Grid>
-                </Card>
-              </div>
-              <RowsCard
+            <SectionPane on={section === "status"}>
+              <Panel title="Account">
+                <FormGrid>
+                  <Field label="Taxpayer ID"><TextInput mono /></Field>
+                  <Field label="Broker account number"><TextInput mono /></Field>
+                  <Field label="FINS number"><TextInput mono /></Field>
+                  <Field label="Account status"><Select value={status} onChange={setStatus} options={["—", "Open", "Suspended", "Closed"]} /></Field>
+                  <Field label="Referred by"><TextInput /></Field>
+                  <Field label="Maturity / duration"><Select options={["—", "Short", "Intermediate", "Long"]} /></Field>
+                </FormGrid>
+              </Panel>
+              <PanelRow>
+                <Panel title="Values">
+                  <FormGrid two>
+                    <Field label="Inception value"><NumberInput defaultValue="0" /></Field>
+                    <Field label="Commitment amount"><NumberInput defaultValue="0.00" /></Field>
+                    <Field label="Termination date"><DateInput disabled={status !== "Closed"} /></Field>
+                    <Field label="Termination value"><NumberInput defaultValue="0" disabled={status !== "Closed"} /></Field>
+                  </FormGrid>
+                </Panel>
+                <Panel title="After-tax rates">
+                  <FormGrid two>
+                    <Field label="Stocks %"><NumberInput defaultValue="0.0" /></Field>
+                    <Field label="Taxable fixed income %"><NumberInput defaultValue="0.0" /></Field>
+                    <Field label="Tax-exempt bonds %"><NumberInput defaultValue="0.0" /></Field>
+                  </FormGrid>
+                </Panel>
+              </PanelRow>
+              <EditableGrid
                 title="Contacts"
                 empty="No contacts yet."
                 columns={[
@@ -357,71 +344,58 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
                   { key: "phone", header: "Phone", width: 160 },
                 ]}
               />
-            </Pane>
+            </SectionPane>
 
-            <Pane on={section === "user"}>
-              <RowsCard
-                title="User fields"
-                empty="No user fields are defined for portfolios."
-                columns={[
-                  { key: "name", header: "Field name", width: 240 },
-                  { key: "value", header: "Value", width: 260 },
-                  { key: "req", header: "Required", width: 120, options: ["No", "Yes"] },
-                  { key: "status", header: "Status", width: 130, options: ["Active", "Inactive"] },
-                ]}
-              />
-            </Pane>
+            <SectionPane on={section === "user"}>
+              <SubGrid title="User fields" empty="No user fields are defined for portfolios." columns={USER_COLUMNS} data={[]} />
+            </SectionPane>
 
-            <Pane on={section === "country"}>
-              <Card
-                title="Mexico"
-                actions={req.country !== "Mexico" ? <span className="text-[12px] text-neutral-400">Applies when Country is Mexico</span> : undefined}
-              >
-                <Grid>
-                  <F label="Asset allocation code"><Sel options={["None", "Basic 1", "Basic 2", "Basic 3"]} disabled={req.country !== "Mexico"} /></F>
-                  <F label="Fund type">
-                    <div className="flex h-8 items-center"><Check label="Pension fund" disabled={req.country !== "Mexico"} /></div>
-                  </F>
-                </Grid>
-              </Card>
-            </Pane>
+            <SectionPane on={section === "country"}>
+              <Panel title="Mexico">
+                <FormGrid>
+                  <Field label="Asset allocation code"><Select options={["None", "Basic 1", "Basic 2", "Basic 3"]} /></Field>
+                  <Field label="Fund type" group>
+                    <ControlRow><Checkbox label="Pension fund" /></ControlRow>
+                  </Field>
+                </FormGrid>
+              </Panel>
+            </SectionPane>
 
-            <Pane on={section === "investor"}>
-              <Placeholder title="Investor" text="Investor allocations for partnerships. Not built in this prototype." />
-            </Pane>
-          </div>
-        </div>
-      </div>
+            <SectionPane on={section === "investor"}>
+              <Panel title="Investor">
+                <PanelNote tall>Investor allocations for partnerships. Not built in this prototype.</PanelNote>
+              </Panel>
+            </SectionPane>
+        </RecordBody>
+      </RecordColumns>
 
-      <footer className="flex h-14 shrink-0 items-center gap-2 border-t border-neutral-200 bg-white px-6">
-        {confirming ? (
-          <>
-            <p className="mr-auto text-[13px] text-neutral-800">Discard this portfolio? Your entries will be lost.</p>
-            <Button onClick={() => setConfirming(false)}>Keep editing</Button>
-            <Button variant="danger" onClick={onCancel}>Discard</Button>
-          </>
-        ) : (
-          <>
-            <div className="mr-auto min-w-0 text-[12px]">
-              {missing.length ? (
-                <button type="button" onClick={() => { setTried(true); setSection("detail"); }} className={clsx("flex items-center gap-1.5 truncate text-left hover:underline", tried ? "text-rose-700" : "text-neutral-500")}>
-                  {tried && <CircleAlert size={14} className="shrink-0" />}
-                  <span className="truncate">
-                    {missing.length} required field{missing.length > 1 ? "s" : ""} left: {missing.map((k) => REQUIRED_LABELS[k]).join(", ")}
-                  </span>
-                </button>
-              ) : (
-                <span className="flex items-center gap-1.5 text-neutral-500">
-                  <CircleCheck size={14} className="text-emerald-600" /> {saved ? "Saved. You can keep editing." : "All required fields are complete."}
+      {confirming ? (
+        <FooterBar note={<span className="text-[13px] text-neutral-800">Discard this portfolio? Your entries will be lost.</span>}>
+          <Button onClick={() => setConfirming(false)}>Keep editing</Button>
+          <Button variant="danger" onClick={onCancel}>Discard</Button>
+        </FooterBar>
+      ) : (
+        <FooterBar
+          note={
+            missing.length ? (
+              <button type="button" onClick={() => { setTried(true); setSection("detail"); }} className={tried ? "flex max-w-full items-center gap-1.5 text-left text-rose-700 hover:underline" : "flex max-w-full items-center gap-1.5 text-left text-neutral-500 hover:underline"}>
+                {tried && <CircleAlert size={14} className="shrink-0" />}
+                <span className="truncate">
+                  {missing.length} required field{missing.length > 1 ? "s" : ""} left: {missing.map((k) => REQUIRED_LABELS[k]).join(", ")}
                 </span>
-              )}
-            </div>
-            <Button onClick={cancel}>{saved ? "Close" : "Cancel"}</Button>
-            <Button variant="primary" icon={<Save size={14} />} onClick={save}>Save portfolio</Button>
-          </>
-        )}
-      </footer>
-    </div>
+              </button>
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <CircleCheck size={14} className="text-emerald-600" /> {saved ? "Saved. You can keep editing." : "All required fields are complete."}
+              </span>
+            )
+          }
+        >
+          <Button onClick={cancel}>{saved ? "Close" : "Cancel"}</Button>
+          <Button variant="primary" icon={<Save size={14} />} onClick={save}>Save portfolio</Button>
+        </FooterBar>
+      )}
+    </RecordScreen>
   );
 }
 
@@ -429,204 +403,238 @@ export function PortfolioSetup({ onSaved, onCancel }: { onSaved: (abbr: string) 
 
 function AccountingSection() {
   const [hedge, setHedge] = useState(false);
+  const hedgeColumns = useMemo(() => hedgeColumnsFor(hedge), [hedge]);
   return (
     <>
-      <Card title="Valuation and treatment">
-        <Grid>
-          <F label="Moving average market"><div className="flex h-8 items-center"><Check label="Use moving average" /></div></F>
-          <F label="Quarterly amortization %"><Num value="5.00" /></F>
-          <F label="Deal ID on acquisitions"><Sel options={["Do not require", "Require"]} /></F>
-          <F label="Discount note treatment"><Sel options={["Accrete discount · scientific", "Accrete discount · straight line", "No accretion"]} /></F>
-          <F label="Short sale treatment"><Sel options={["Do not net short sales", "Net short sales"]} /></F>
-        </Grid>
-      </Card>
+      <Panel title="Moving average market and treatment">
+        <FormGrid>
+          <Field label="Quarterly amortization %"><NumberInput defaultValue="5.00" /></Field>
+          <Field label="Deal ID on acquisitions"><Select options={["Do not require", "Require"]} /></Field>
+          <Field label="Discount note treatment"><Select options={["Accrete discount · scientific", "Accrete discount · straight line", "No accretion"]} /></Field>
+          <Field label="Short sale treatment"><Select options={["Do not net short sales", "Net short sales"]} /></Field>
+        </FormGrid>
+      </Panel>
 
-      <Card title="Foreign exchange">
-        <Grid>
-          <F label="FX rate source"><Sel options={["None", "Vendor A", "Vendor B"]} /></F>
-          <F label="Forward valuation FX rate source"><Sel options={["None", "Vendor A", "Vendor B"]} /></F>
-          <F label="Stale FX rate tolerance (days)"><Num value="32767" /></F>
-          <F label="Alternative FX gain/loss effective date"><input type="date" className={inputCls} /></F>
-        </Grid>
-      </Card>
+      <Panel title="Foreign exchange">
+        <FormGrid>
+          <Field label="FX rate source"><Select options={["None", "Vendor A", "Vendor B"]} /></Field>
+          <Field label="Forward valuation FX rate source"><Select options={["None", "Vendor A", "Vendor B"]} /></Field>
+          <Field label="Stale FX rate tolerance (days)"><NumberInput defaultValue="32767" /></Field>
+          <Field label="Alternative FX gain/loss effective date"><DateInput /></Field>
+        </FormGrid>
+      </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="General ledger group">
-          <Grid two>
-            <F label="Contribution / withdrawal"><Sel options={["—", "Capital", "Operating"]} /></F>
-            <F label="Income / expense"><Sel options={["—", "Investment income", "Operating"]} /></F>
-          </Grid>
-        </Card>
-        <Card title="Repo collateral">
-          <Grid two>
-            <F label="Repos default %"><Num value="102.0000" /></F>
-            <F label="Loans default %"><Num value="102.0000" /></F>
-            <F label="Collateral treatment" wide><div className="flex h-8 items-center"><Check label="Use enhanced functionality" /></div></F>
-          </Grid>
-        </Card>
-      </div>
+      <PanelRow>
+        <Panel title="General ledger group">
+          <FormGrid two>
+            <Field label="Contribution / withdrawal"><Select options={["—", "Capital", "Operating"]} /></Field>
+            <Field label="Income / expense"><Select options={["—", "Investment income", "Operating"]} /></Field>
+          </FormGrid>
+        </Panel>
+        <Panel title="Repo collateral">
+          <FormGrid two>
+            <Field label="Repos default %"><NumberInput defaultValue="102.0000" /></Field>
+            <Field label="Loans default %"><NumberInput defaultValue="102.0000" /></Field>
+            <Field label="Collateral treatment" wide group><ControlRow><Checkbox label="Use enhanced functionality" disabled /></ControlRow></Field>
+          </FormGrid>
+        </Panel>
+      </PanelRow>
 
-      <Card
+      <SubGrid
         title="Auto FX trade hedge"
-        actions={
-          <label className="flex cursor-pointer items-center gap-2 text-[13px] text-neutral-700">
-            <input type="checkbox" checked={hedge} onChange={(e) => setHedge(e.target.checked)} className="h-3.5 w-3.5 accent-keel" /> On
-          </label>
-        }
-      >
-        {hedge ? <HedgeTable /> : <p className="px-4 py-5 text-[12px] text-neutral-500">Off. Turn it on to set hedge defaults for cover, speculative and economic hedge trades.</p>}
-      </Card>
+        actions={<Checkbox label="Auto FX trade hedge on" checked={hedge} onChange={setHedge} />}
+        columns={hedgeColumns}
+        data={HEDGE_ROWS}
+      />
     </>
   );
 }
 
-function CashSection() {
-  const [scope, setScope] = useState<"all" | "selected">("all");
+const REDIRECT = "Redirect manager cash";
+
+/* Fields here depend on a switch above them: the cash application fields on
+ * "Cash application on", the redirect fields on the manager cash election. */
+function CashSection({ currency }: { currency: string }) {
+  const [on, setOn] = useState(false);
+  const [election, setElection] = useState("Accumulate manager cash");
+  const [scope, setScope] = useState<"all" | "selected">("selected");
+  const redirect = election === REDIRECT;
   return (
     <>
-      <Card title="Cash application">
-        <Grid>
-          <F label="Cash application"><Sel options={["On", "Off"]} /></F>
-          <F label="Status effective date"><input type="date" className={inputCls} /></F>
-          <F label="Balance initialization date"><input type="date" className={inputCls} /></F>
-          <F label="Cash tolerance"><Num value="0.00" /></F>
-          <F label="Days tolerance"><Num value="0" /></F>
-        </Grid>
-      </Card>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card title="Variation margin">
+      <PanelRow>
+        <Panel title="Cash application">
+          <FormGrid two>
+            <Field label="Cash application" group>
+              <ControlRow><Checkbox label="Cash application on" checked={on} onChange={setOn} /></ControlRow>
+            </Field>
+            <Field label="Status effective date"><DateInput disabled={!on} /></Field>
+            <Field label="Cash tolerance" hint={currency ? `In ${currency.split(" · ")[0]}` : "In the portfolio currency"}><NumberInput defaultValue="0.00" disabled={!on} /></Field>
+            <Field label="Days tolerance"><NumberInput defaultValue="0" disabled={!on} /></Field>
+            <Field label="Balance initialization date"><DateInput disabled={!on} /></Field>
+          </FormGrid>
+        </Panel>
+        <Panel title="Variation margin">
           <div className="flex flex-col gap-3 px-4 py-4">
-            <Check label="Futures cash movement" />
-            <Check label="Cleared swap cash movement" />
+            <Checkbox label="Futures cash movement" />
+            <Checkbox label="Cleared swap cash movement" />
           </div>
-        </Card>
-        <Card title="Manager cash">
-          <Grid two>
-            <F label="Manager cash election" wide><Sel options={["Accumulate manager cash", "Sweep manager cash"]} /></F>
-          </Grid>
-        </Card>
-      </div>
-      <Card title="Redirect manager cash">
-        <Grid>
-          <F label="From manager groups">
-            <div className="flex h-8 items-center gap-5">
-              {(["all", "selected"] as const).map((v) => (
-                <label key={v} className="flex cursor-pointer items-center gap-2 text-[13px] text-neutral-800">
-                  <input type="radio" name="redirect-scope" checked={scope === v} onChange={() => setScope(v)} className="accent-keel" />
-                  {v === "all" ? "All" : "Selected"}
-                </label>
-              ))}
-            </div>
-          </F>
-          {scope === "selected" && (
-            <F label="Groups to redirect">
-              <div className="flex h-8 items-center gap-4">{MANAGER_GROUPS.map((g) => <Check key={g} label={g} />)}</div>
-            </F>
-          )}
-          <F label="To manager group"><Sel options={["—", ...MANAGER_GROUPS]} /></F>
-        </Grid>
-      </Card>
+        </Panel>
+      </PanelRow>
+      <PanelRow>
+        <Panel title="Manager cash">
+          <FormGrid two>
+            <Field label="Manager cash election" wide>
+              <Select value={election} onChange={setElection} options={["Accumulate manager cash", REDIRECT]} />
+            </Field>
+          </FormGrid>
+        </Panel>
+        <Panel title="Redirect manager cash" actions={redirect ? undefined : <span className="text-[12px] text-neutral-400">Applies when the election is Redirect</span>}>
+          <FormGrid two>
+            <Field label="From manager groups" group>
+              <ControlRow>
+                <Segmented value={scope} onChange={setScope} disabled={!redirect} options={[{ value: "all", label: "All" }, { value: "selected", label: "Selected" }]} />
+              </ControlRow>
+            </Field>
+            <Field label="To manager group"><Select options={["—", ...MANAGER_GROUPS]} disabled={!redirect} /></Field>
+            {scope === "selected" && (
+              <Field label="Groups to redirect" wide group>
+                <ControlRow>{MANAGER_GROUPS.map((g) => <Checkbox key={g} label={g} disabled={!redirect} />)}</ControlRow>
+              </Field>
+            )}
+          </FormGrid>
+        </Panel>
+      </PanelRow>
     </>
   );
 }
 
 type PriceRow = { group: string };
 
+/* Tick rows, choose a source, apply: the ticked rows take it. */
 function PricingSection() {
   const [sources, setSources] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<string[]>([]);
   const [bulk, setBulk] = useState("None");
-  const changed = ISSUE_GROUPS.filter((g) => (sources[g] ?? "None") !== "None").length;
+  const all = picked.length === ISSUE_GROUPS.length;
 
   const columns = useMemo<MRT_ColumnDef<PriceRow>[]>(
     () => [
+      {
+        id: "pick",
+        header: "Tick",
+        size: 44,
+        Header: () => <Checkbox aria-label="Tick every issue group" checked={all} onChange={(v) => setPicked(v ? ISSUE_GROUPS : [])} />,
+        Cell: ({ row }) => (
+          <Checkbox
+            aria-label={`Tick ${row.original.group}`}
+            checked={picked.includes(row.original.group)}
+            onChange={(v) => setPicked((cur) => (v ? [...cur, row.original.group] : cur.filter((g) => g !== row.original.group)))}
+          />
+        ),
+      },
       { accessorKey: "group", header: "Minor issue group", size: 320 },
       {
         id: "source",
         header: "Price source",
         size: 280,
         Cell: ({ row }) => (
-          <select
+          <Select
+            cell
             aria-label={`Price source for ${row.original.group}`}
             value={sources[row.original.group] ?? "None"}
-            onChange={(e) => setSources((s) => ({ ...s, [row.original.group]: e.target.value }))}
-            className={clsx(inputCls, "h-7", (sources[row.original.group] ?? "None") === "None" && "text-neutral-500")}
-          >
-            {PRICE_SOURCES.map((o) => <option key={o}>{o}</option>)}
-          </select>
+            onChange={(v) => setSources((cur) => ({ ...cur, [row.original.group]: v }))}
+            options={PRICE_SOURCES}
+            className={(sources[row.original.group] ?? "None") === "None" ? "text-neutral-500" : undefined}
+          />
         ),
       },
     ],
-    [sources],
+    [sources, picked, all],
   );
   const data = useMemo(() => ISSUE_GROUPS.map((group) => ({ group })), []);
 
   return (
     <>
-      <Card title="Price rules">
-        <Grid>
-          <F label="Stale price (days)"><Num value="40" /></F>
-          <F label="Options" wide>
-            <div className="flex h-8 items-center gap-6">
-              <Check label="Enable price source by basis" />
-              <Check label="Default to acquisition price" />
-            </div>
-          </F>
-        </Grid>
-      </Card>
-      <Card
-        title="Price source by issue group"
+      <Panel title="Price rules">
+        <FormGrid>
+          <Field label="Stale price (days)"><NumberInput defaultValue="40" /></Field>
+          <Field label="Options" wide group>
+            <ControlRow>
+              <Checkbox label="Enable price source by basis" />
+              <Checkbox label="Default to acquisition price" />
+            </ControlRow>
+          </Field>
+        </FormGrid>
+      </Panel>
+      <SubGrid
+        title="Price settings"
         actions={
           <div className="flex items-center gap-2">
-            <span className="text-[12px] whitespace-nowrap text-neutral-500">{changed} of {ISSUE_GROUPS.length} set</span>
-            <select aria-label="Price source to apply to all groups" value={bulk} onChange={(e) => setBulk(e.target.value)} className={clsx(inputCls, "h-7 w-48")}>
-              {PRICE_SOURCES.map((o) => <option key={o}>{o}</option>)}
-            </select>
-            <Button size="sm" onClick={() => setSources(Object.fromEntries(ISSUE_GROUPS.map((g) => [g, bulk])))}>Apply to all</Button>
+            <span className="text-[12px] whitespace-nowrap text-neutral-500">Set in bulk</span>
+            <Select cell aria-label="Price source for the ticked groups" value={bulk} onChange={setBulk} options={PRICE_SOURCES} className="w-48" />
+            <Button
+              size="sm"
+              disabled={!picked.length}
+              onClick={() => {
+                setSources((cur) => ({ ...cur, ...Object.fromEntries(picked.map((g) => [g, bulk])) }));
+                setPicked([]);
+              }}
+            >
+              {picked.length ? `Apply to ${picked.length} ticked` : "Tick rows to apply"}
+            </Button>
           </div>
         }
-      >
-        <Table columns={columns} data={data} />
-      </Card>
+        columns={columns}
+        data={data}
+      />
     </>
   );
 }
 
-/* ── Tables (Material React Table) ────────────────────────────────── */
-
-function Table<T extends MRT_RowData>({ columns, data, empty }: { columns: MRT_ColumnDef<T>[]; data: T[]; empty?: ReactNode }) {
-  const table = useMaterialReactTable({
-    ...mrtDefaults<T>(),
-    columns,
-    data,
-    enableTopToolbar: false,
-    enableBottomToolbar: false,
-    enableColumnActions: false,
-    enableSorting: false,
-    enablePagination: false,
-    enableColumnResizing: false,
-    layoutMode: "grid",
-    renderEmptyRowsFallback: () => <div className="px-4 py-6 text-center text-[12px] text-neutral-500">{empty}</div>,
-  });
-  return <MaterialReactTable table={table} />;
-}
+/* ── Sub-grids ────────────────────────────────────────────────────── */
 
 type Basis = { basis: string; priority: number };
-const BASES: Basis[] = [
-  { basis: "Stat", priority: 1 },
-  { basis: "GAAP", priority: 2 },
-  { basis: "Tax", priority: 3 },
-  { basis: "Fourth", priority: 4 },
-];
-const BASIS_COLUMNS: MRT_ColumnDef<Basis>[] = [
-  { accessorKey: "basis", header: "Basis", size: 140 },
-  { id: "status", header: "Status", size: 160, Cell: ({ row }) => <select aria-label={`${row.original.basis} status`} className={clsx(inputCls, "h-7")}><option>Active</option><option>Inactive</option></select> },
-  { id: "init", header: "Initialization date", size: 190, Cell: ({ row }) => <input type="date" aria-label={`${row.original.basis} initialization date`} className={clsx(inputCls, "h-7")} /> },
-  { accessorKey: "priority", header: "Priority", size: 100, muiTableHeadCellProps: { align: "right" }, muiTableBodyCellProps: { align: "right" } },
-  { id: "reviewed", header: "Reviewed", size: 110, Cell: ({ row }) => <input type="checkbox" defaultChecked aria-label={`${row.original.basis} reviewed`} className="h-3.5 w-3.5 accent-keel" /> },
-];
-function BasisTable() {
-  return <Table columns={BASIS_COLUMNS} data={BASES} />;
+const BASES = ["Stat", "GAAP", "Tax", "Fourth"];
+
+/* Bases are processed in the order shown. Move a row to change its priority. */
+function BasesGrid() {
+  const [order, setOrder] = useState(BASES);
+  const data = useMemo(() => order.map((basis, i) => ({ basis, priority: i + 1 })), [order]);
+  const columns = useMemo<MRT_ColumnDef<Basis>[]>(() => {
+    const move = (i: number, by: number) =>
+      setOrder((cur) => {
+        const next = [...cur];
+        [next[i], next[i + by]] = [next[i + by], next[i]];
+        return next;
+      });
+    return [
+      { id: "reviewed", header: "Reviewed", size: 100, Cell: ({ row }) => <Checkbox defaultChecked aria-label={`${row.original.basis} reviewed`} /> },
+      { accessorKey: "basis", header: "Basis", size: 140 },
+      { id: "status", header: "Status", size: 160, Cell: ({ row }) => <Select cell aria-label={`${row.original.basis} status`} options={["Active", "Inactive"]} /> },
+      { id: "init", header: "Initialization date", size: 190, Cell: ({ row }) => <DateInput cell aria-label={`${row.original.basis} initialization date`} /> },
+      { accessorKey: "priority", header: "Priority", size: 90, muiTableHeadCellProps: { align: "right" }, muiTableBodyCellProps: { align: "right" } },
+      {
+        id: "move",
+        header: "Move",
+        size: 80,
+        Cell: ({ row }) => (
+          <div className="flex">
+            <IconButton label={`Move ${row.original.basis} up`} disabled={row.index === 0} onClick={() => move(row.index, -1)}><ArrowUp size={14} /></IconButton>
+            <IconButton label={`Move ${row.original.basis} down`} disabled={row.index === BASES.length - 1} onClick={() => move(row.index, 1)}><ArrowDown size={14} /></IconButton>
+          </div>
+        ),
+      },
+    ];
+  }, []);
+  return <SubGrid title="Accounting basis" actions={<Button size="sm" disabled>Basis detail</Button>} columns={columns} data={data} getRowId={(r) => r.basis} />;
 }
+
+const USER_COLUMNS: MRT_ColumnDef<{ status: string; required: string; name: string; value: string }>[] = [
+  { accessorKey: "status", header: "Status", size: 110 },
+  { accessorKey: "required", header: "Required", size: 100 },
+  { accessorKey: "name", header: "User defined field name", size: 260 },
+  { accessorKey: "value", header: "Value", size: 260 },
+];
 
 type HedgeRow = { rule: string; options: string[] };
 const HEDGE_ROWS: HedgeRow[] = [
@@ -635,135 +643,15 @@ const HEDGE_ROWS: HedgeRow[] = [
   { rule: "Issue type", options: ["—", "FX forward", "FX spot"] },
   { rule: "Delivery method", options: ["—", "Deliverable", "Non-deliverable"] },
 ];
-const hedgeCol = (header: string): MRT_ColumnDef<HedgeRow> => ({
-  id: header,
-  header,
-  size: 190,
-  Cell: ({ row }) => (
-    <select aria-label={`${row.original.rule}, ${header}`} className={clsx(inputCls, "h-7")}>
-      {row.original.options.map((o) => <option key={o}>{o}</option>)}
-    </select>
-  ),
-});
-const HEDGE_COLUMNS: MRT_ColumnDef<HedgeRow>[] = [
+/* The matrix always shows; its cells take input only while the hedge is on. */
+const hedgeColumnsFor = (on: boolean): MRT_ColumnDef<HedgeRow>[] => [
   { accessorKey: "rule", header: "Default", size: 200 },
-  hedgeCol("Cover"),
-  hedgeCol("Speculative"),
-  hedgeCol("Economic hedge"),
+  ...["Cover", "Speculative", "Economic hedge"].map(
+    (header): MRT_ColumnDef<HedgeRow> => ({
+      id: header,
+      header,
+      size: 190,
+      Cell: ({ row }) => <Select cell aria-label={`${row.original.rule}, ${header}`} options={row.original.options} disabled={!on} />,
+    }),
+  ),
 ];
-function HedgeTable() {
-  return <Table columns={HEDGE_COLUMNS} data={HEDGE_ROWS} />;
-}
-
-/* A small editable list: add a row, fill it in, remove it. */
-type ColSpec = { key: string; header: string; width: number; options?: string[]; num?: boolean };
-type ListRow = { id: number };
-
-function RowsCard({ title, columns, empty }: { title: string; columns: ColSpec[]; empty: string }) {
-  const [rows, setRows] = useState<ListRow[]>([]);
-  const [next, setNext] = useState(1);
-  const add = () => {
-    setRows((r) => [...r, { id: next }]);
-    setNext((n) => n + 1);
-  };
-
-  const cols = useMemo<MRT_ColumnDef<ListRow>[]>(
-    () => [
-      ...columns.map(
-        (c): MRT_ColumnDef<ListRow> => ({
-          id: c.key,
-          header: c.header,
-          size: c.width,
-          Cell: () =>
-            c.options ? (
-              <select aria-label={c.header} className={clsx(inputCls, "h-7")}>{c.options.map((o) => <option key={o}>{o}</option>)}</select>
-            ) : (
-              <input aria-label={c.header} className={clsx(inputCls, "h-7", c.num && "text-right tabular-nums")} />
-            ),
-        }),
-      ),
-      {
-        id: "remove",
-        header: "",
-        size: 44,
-        Cell: ({ row }) => (
-          <button type="button" aria-label="Remove row" onClick={() => setRows((r) => r.filter((x) => x.id !== row.original.id))} className="flex h-7 w-7 items-center justify-center text-neutral-400 hover:bg-neutral-100 hover:text-neutral-800">
-            <X size={14} />
-          </button>
-        ),
-      },
-    ],
-    [columns],
-  );
-
-  return (
-    <Card
-      title={<>{title} {rows.length > 0 && <span className="ml-1 font-normal text-neutral-400">{rows.length}</span>}</>}
-      actions={<Button size="sm" variant="ghost" icon={<Plus size={13} />} onClick={add}>Add</Button>}
-    >
-      {rows.length ? <Table columns={cols} data={rows} /> : <p className="px-4 py-5 text-[12px] text-neutral-500">{empty}</p>}
-    </Card>
-  );
-}
-
-/* ── Form primitives ──────────────────────────────────────────────── */
-
-const errCls = "border-rose-500 focus:border-rose-500 focus:ring-rose-500";
-
-function Pane({ on, children }: { on: boolean; children: ReactNode }) {
-  return <div hidden={!on} className={clsx(on && "space-y-4")}>{children}</div>;
-}
-
-function Grid({ children, two }: { children: ReactNode; two?: boolean }) {
-  return <div className={clsx("grid grid-cols-2 gap-x-6 gap-y-4 px-4 py-4", !two && "md:grid-cols-3")}>{children}</div>;
-}
-
-function F({ label, required, error, hint, wide, children }: { label: string; required?: boolean; error?: boolean; hint?: string; wide?: boolean; children: ReactNode }) {
-  return (
-    <label className={clsx("flex min-w-0 flex-col gap-1", wide && "col-span-2")}>
-      <span className="text-xs text-neutral-500">
-        {label}
-        {required && <span className="ml-0.5 text-rose-600" aria-label="required">*</span>}
-      </span>
-      {children}
-      {error ? <span className="text-[11px] text-rose-700">{label} is required</span> : hint ? <span className="text-[11px] text-neutral-400">{hint}</span> : null}
-    </label>
-  );
-}
-
-function Sel({ options, disabled }: { options: string[]; disabled?: boolean }) {
-  return (
-    <select disabled={disabled} className={clsx(inputCls, "disabled:bg-neutral-50 disabled:text-neutral-400")}>
-      {options.map((o) => <option key={o}>{o}</option>)}
-    </select>
-  );
-}
-
-function Pick({ value, onChange, options, placeholder, error }: { value: string; onChange: (v: string) => void; options: string[]; placeholder: string; error?: boolean }) {
-  return (
-    <select value={value} onChange={(e) => onChange(e.target.value)} className={clsx(inputCls, !value && "text-neutral-400", error && errCls)}>
-      <option value="">{placeholder}</option>
-      {options.map((o) => <option key={o} value={o}>{o}</option>)}
-    </select>
-  );
-}
-
-function Num({ value }: { value: string }) {
-  return <input defaultValue={value} inputMode="decimal" className={clsx(inputCls, "text-right tabular-nums")} />;
-}
-
-function Check({ label, disabled }: { label: string; disabled?: boolean }) {
-  return (
-    <label className={clsx("flex items-center gap-2 text-[13px]", disabled ? "text-neutral-400" : "cursor-pointer text-neutral-800")}>
-      <input type="checkbox" disabled={disabled} className="h-3.5 w-3.5 accent-keel" /> {label}
-    </label>
-  );
-}
-
-function Placeholder({ title, text }: { title: string; text: string }) {
-  return (
-    <Card title={title}>
-      <div className="px-4 py-10 text-center text-[12px] text-neutral-500">{text}</div>
-    </Card>
-  );
-}

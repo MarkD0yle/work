@@ -28,6 +28,8 @@ export type OpenSpec = {
   title: string;
   secId?: string;
   grid?: string;
+  ta?: number;
+  code?: string;
   /** One tab per security: reuse the security's tab, changing its screen, and
    *  do not group. */
   perSecurity?: boolean;
@@ -48,7 +50,7 @@ let seq = 0;
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
 /** Two tabs with the same key show the same thing. */
-export const keyOf = (t: Pick<Tab, "kind" | "secId" | "grid">) => `${t.kind}:${t.secId ?? ""}:${t.grid ?? ""}`;
+export const keyOf = (t: Pick<Tab, "kind" | "secId" | "grid" | "ta" | "code">) => `${t.kind}:${t.secId ?? ""}:${t.grid ?? ""}:${t.ta ?? ""}:${t.code ?? ""}`;
 
 type Action =
   | { type: "open"; spec: OpenSpec }
@@ -232,7 +234,7 @@ function reducer(s: WorkspaceState, a: Action): WorkspaceState {
           groups = [...groups, { id: groupId, name: spec.secId, color: nextColor(groups), collapsed: false }];
         }
       }
-      const tab: Tab = { id: uid("t"), kind: spec.kind, title: spec.title, secId: spec.secId, grid: spec.grid, groupId };
+      const tab: Tab = { id: uid("t"), kind: spec.kind, title: spec.title, secId: spec.secId, grid: spec.grid, ta: spec.ta, code: spec.code, groupId };
       const tabs = [...s.tabs];
       // New tabs open next to related ones: after the last tab of their group,
       // otherwise right after the focused tab (Chrome behaviour).

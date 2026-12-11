@@ -43,8 +43,8 @@ export type HistoryRow = {
   lot: string;
 };
 
-/** What a tab shows. `grid` tabs show a saved grid; the rest are per security. */
-export type ViewKind = "start" | "grid" | "detail" | "smf" | "history" | "portfolio";
+/** What a tab shows. `grid` tabs show a saved grid, `ta` tabs one transaction; `detail`, `smf` and `history` are per security. */
+export type ViewKind = "start" | "grid" | "detail" | "smf" | "history" | "portfolio" | "ta";
 
 export type Tab = {
   id: string;
@@ -54,6 +54,10 @@ export type Tab = {
   secId?: string;
   /** Saved grid name (grid tabs). */
   grid?: string;
+  /** Transaction number (transaction tabs). */
+  ta?: number;
+  /** The portfolio a portfolio tab shows. Without one the tab sets up a new portfolio. */
+  code?: string;
   groupId?: string | null;
   pinned?: boolean;
 };
