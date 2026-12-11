@@ -1,7 +1,8 @@
 # Keel — design system
 
-Phase 2 of the redesign: the tokens and shared components every screen in `SCREENS.md` is built
-from, and the rules for how screens open. Nothing here is built yet beyond what Keel already has.
+The tokens and shared components every screen in `SCREENS.md` is built from. How a screen is put
+together from them, whatever it is for, is in `FRAMEWORK.md`. Written as Phase 2 of the redesign;
+the component notes below record what each build group then added.
 
 ## How this was derived
 
@@ -181,7 +182,16 @@ wider, and the record header shows its facts where the pane is 1024px or wider a
 where the pane is 672px or wider. The status bar
 warning uses `amber-700`, which every theme defines.
 
-The tables below keep their original states for the components not yet moved.
+Framework pass (11 December 2026, see `FRAMEWORK.md`) moved the last local copies to shared files:
+
+- `ui.tsx`: `Tile` (headline figure), `FilterChip`, `Toast`, `SelectionBar`, `Dialog` (the frame
+  Quick find uses) and `ConfirmDialog`. `Num` colours negative amounts.
+- `record.tsx`: `PanelBody`, `EditTag`, `DiscardDialog`; `MessageBar` takes one `action`;
+  `RecordHeader` takes `named="hide"`; `RecordScreen` takes `onTouch`, called for typed changes and
+  lookup picks.
+- `useEdit.ts`: the read, edit and changed state every record shares.
+
+The tables below keep their original states and are a record of where each component came from.
 
 ### Shell
 

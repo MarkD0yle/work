@@ -9,13 +9,15 @@
  *   (Material React Table grouping). */
 
 import clsx from "clsx";
-import { ChevronRight, ListFilter, Play } from "lucide-react";
+import { CircleCheck, ListFilter, Play } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from "material-react-table";
 import { useMemo, useState } from "react";
 import { historyFor, securityInfo } from "../data";
 import type { HistoryRow } from "../types";
 import { mrtDefaults } from "../tokens";
-import { Button, Segmented } from "../ui";
+import { Checkbox, DateInput } from "../form";
+import { RecordHeader } from "../record";
+import { Button, FilterChip, Segmented } from "../ui";
 
 type Row = HistoryRow & { after: number };
 
@@ -48,7 +50,7 @@ export function TransactionHistory({ secId, bare }: { secId: string; bare?: bool
         AggregatedCell: ({ cell }) => <b className="tabular-nums">{signed(cell.getValue<number>())}</b>,
         Cell: ({ cell }) => {
           const v = cell.getValue<number>();
-          return <span className={clsx("tabular-nums", v < 0 ? "text-rose-700" : "text-emerald-700")}>{signed(v)}</span>;
+          return <span className={clsx("tabular-nums", v < 0 && "text-rose-700")}>{signed(v)}</span>;
         },
       },
       {
@@ -87,49 +89,44 @@ export function TransactionHistory({ secId, bare }: { secId: string; bare?: bool
         <span>
           Net units <b className="font-medium text-neutral-900 tabular-nums">{net.toLocaleString("en-US")}</b>
         </span>
-        <span className="text-emerald-700">✓ Matches the position in Detail Analysis</span>
+        <span className="flex items-center gap-1 text-keel">
+          <CircleCheck size={13} /> Matches the position in Detail Analysis
+        </span>
       </div>
     ),
   });
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-white">
-      {!bare && <header className="flex group-data-paned/pane:hidden group-data-bar/pane:hidden h-11 shrink-0 items-center gap-2 border-b border-neutral-100 px-4 text-[13px]">
-        <span className="text-neutral-500">Transaction history</span>
-        <ChevronRight size={13} className="text-neutral-300" />
-        <h2 className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</h2>
-        <span className="truncate text-neutral-500">{sec.issuer} · Matures {sec.maturity}</span>
-      </header>}
+      {!bare && <RecordHeader named="hide" kind="Transaction history" title={sec.secId} mono description={`${sec.issuer} · Matures ${sec.maturity}`} />}
 
       {!bare && <div className="shrink-0 border-b border-neutral-100 px-4 py-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <Segmented size="sm" value={range} onChange={setRange} options={[{ value: "inception", label: "Since inception" }, { value: "custom", label: "Date range" }]} />
           {range === "custom" && (
-            <div className="flex items-center gap-1.5 text-[12px] text-neutral-500">
-              <input type="date" defaultValue="2015-01-01" className="h-7 border border-neutral-300 px-1.5 text-[12px]" aria-label="From" />
+            <div className="flex items-center gap-1.5 text-xs text-neutral-500">
+              <span className="w-36"><DateInput cell defaultValue="2015-01-01" aria-label="From" /></span>
               to
-              <input type="date" defaultValue="2026-12-10" className="h-7 border border-neutral-300 px-1.5 text-[12px]" aria-label="To" />
+              <span className="w-36"><DateInput cell defaultValue="2026-12-10" aria-label="To" /></span>
             </div>
           )}
-          <Chip label="Currency" value="Local" />
-          <Chip label="Bases" value="All 5" />
-          <Chip label="Types" value="All" />
-          <Chip label="Portfolio" value="GLB-FI-A" />
-          <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} className="flex h-7 items-center gap-1.5 px-2 text-[12px] font-medium text-neutral-600 hover:bg-neutral-100">
-            <ListFilter size={13} /> {more ? "Fewer filters" : "More filters"}
-          </button>
-          <label className="ml-auto flex items-center gap-2 text-[12px] text-neutral-700">
-            <input type="checkbox" checked={aggregate} onChange={(e) => setAggregate(e.target.checked)} className="accent-keel" />
-            Aggregate by type
-          </label>
+          <FilterChip label="Currency" value="Local" />
+          <FilterChip label="Bases" value="All 5" />
+          <FilterChip label="Types" value="All" />
+          <FilterChip label="Portfolio" value="GLB-FI-A" />
+          <Button size="sm" variant="ghost" icon={<ListFilter size={13} />} aria-expanded={more} onClick={() => setMore((v) => !v)}>
+            {more ? "Fewer filters" : "More filters"}
+          </Button>
+          <span className="ml-auto" />
+          <Checkbox label="Aggregate by type" checked={aggregate} onChange={setAggregate} />
           <Button size="sm" variant="primary" icon={<Play size={12} />}>Run</Button>
         </div>
         {more && (
           <div className="mt-2.5 flex flex-wrap items-center gap-2.5 border-t border-dashed border-neutral-200 pt-2.5">
-            <Chip label="Date basis" value="Ledger date" />
-            <Chip label="Position" value="Long" />
-            <Chip label="Manager groups" value="Selected (1)" />
-            <Chip label="Blotter" value="Any" />
+            <FilterChip label="Date basis" value="Ledger date" />
+            <FilterChip label="Position" value="Long" />
+            <FilterChip label="Manager groups" value="Selected (1)" />
+            <FilterChip label="Blotter" value="Any" />
           </div>
         )}
       </div>}
@@ -142,12 +139,3 @@ export function TransactionHistory({ secId, bare }: { secId: string; bare?: bool
 }
 
 const signed = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toLocaleString("en-US")}`;
-
-function Chip({ label, value }: { label: string; value: string }) {
-  return (
-    <button type="button" className="flex h-7 items-center gap-1.5 border border-neutral-200 bg-white px-2 text-[12px] shadow-sm hover:bg-neutral-50">
-      <span className="text-neutral-500">{label}</span>
-      <span className="font-medium text-neutral-900">{value}</span>
-    </button>
-  );
-}

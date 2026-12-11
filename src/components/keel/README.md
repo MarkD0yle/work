@@ -304,14 +304,15 @@ Open it from **Home → Portfolios → New portfolio**. It opens as a tab with i
 | `keel.css`, `theme.ts` | The ink and paper surfaces; the three themes |
 | `tokens.ts`, `ui.tsx` | Tokens, MUI theme, Material React Table defaults, primitives |
 | `form.tsx` | Form controls: field, inputs, select, checkbox, lookup field |
-| `record.tsx`, `panels.ts` | Record screen layout: header, section list, panels, footer bar, message bar |
+| `record.tsx`, `panels.ts`, `useEdit.ts` | Record screen layout: header, section list, panels, footer bar, message bar; the edit state records share |
 | `SubGrid.tsx` | Tables inside a record's form |
 | `StatusBar.tsx` | Row count, row-limit warning, time and ledger, under the work panel |
 | `LookupPanel.tsx`, `lookupData.ts` | The lookup panel a lookup field opens, and what each lookup searches |
 | `tableOptions.tsx` | Options shared by the small tables in forms and panels |
 | `views/SecurityMasterStock.tsx`, `views/stockSections.ts` | A common stock's security master sections and their list |
 | `views/TransactionRecord.tsx` | One transaction: six sections, opened from a grid as a tab or in the side panel |
-| `SCREENS.md`, `DESIGN-SYSTEM.md` | Screen inventory and build queue; tokens, components and how screens open |
+| `FRAMEWORK.md` | The rules every screen follows: screen types, how screens open, where commands go, states, feedback. Start here for a new screen |
+| `SCREENS.md`, `DESIGN-SYSTEM.md` | Screen inventory and build queue; tokens and components |
 | `data.ts` | Sample data |
 
 ## Assumptions to test with users

@@ -1,24 +1,25 @@
-/* Keel — Detail Analysis, laid out like a Linear issue.
+/* Keel — Detail Analysis: a read-out (see FRAMEWORK.md).
  *
  * - Main column: the answer. Key figures first, then values by basis.
- * - Right rail: Settings as a properties list. Most runs use the defaults, so
- *   settings read as text; "Edit" turns them into inputs and "More options"
- *   opens the rarer ones. The rail drops under the main column in split view.
+ * - Right rail: Settings. Most runs use the defaults, so settings read as
+ *   text; "Edit" turns them into inputs and "More options" shows the rarer
+ *   ones. The rail drops under the main column in split view.
  * - One primary action: Run analysis.
  * - Data problems are flagged next to the figures they affect. Here there is
  *   no price on file, so the market value of 0 and the unrealized loss are
  *   explained rather than left to look like a real loss. */
 
 import clsx from "clsx";
-import { ChevronRight, CircleAlert, FileSearch, History, Play } from "lucide-react";
+import { FileSearch, History, Play } from "lucide-react";
 import { MaterialReactTable, useMaterialReactTable, type MRT_ColumnDef } from "material-react-table";
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useState } from "react";
 import { BASES, valuesFor, type Basis, type ValueRow } from "../analysis";
 import { securityInfo } from "../data";
 import type { ViewKind } from "../types";
-import { fmt, inputCls, mrtDefaults } from "../tokens";
-import { Field } from "../form";
-import { Button, Num, Segmented } from "../ui";
+import { fmt, mrtDefaults } from "../tokens";
+import { Checkbox, ControlRow, DateInput, Field, Select } from "../form";
+import { FormGrid, MessageBar, Panel, PanelBody, RecordHeader } from "../record";
+import { Button, Num, Segmented, Tile } from "../ui";
 
 
 export function DetailAnalysis({
@@ -69,7 +70,7 @@ export function DetailAnalysis({
         Cell: ({ cell, row }) => {
           const v = cell.getValue<number>();
           if (row.original.kind === "yield") return `${v.toFixed(3)}%`;
-          return <Num v={v} className={clsx("text-[12px]", v < 0 && "text-rose-700")} />;
+          return <Num v={v} className="text-[12px]" />;
         },
       })),
     ],
@@ -92,230 +93,143 @@ export function DetailAnalysis({
   });
 
   const portfolios = ["GLB-FI-A"];
-  const summary = [
-    `As of ${asOf.split("-").slice(1).concat(asOf.split("-")[0]).join("/")}`,
-    `${currency} currency`,
-    `${method} method`,
-    `${dateBasis === "ledger" ? "Ledger" : "Trade"} date, ${dayBasis === "end" ? "end" : "start"} of day`,
-    `Portfolio ${portfolios.join(", ")}`,
-    bases.length === BASES.length ? "All bases" : bases.join(", "),
-  ];
-
   const book = rows.find((r) => r.metric === "Book value")!.Stat;
   const bookYield = rows.find((r) => r.metric === "Book yield")!.Stat;
   const unreal = rows.find((r) => r.metric === "Unrealized")!.Stat;
 
-  const lastRun = (
-    <Button
-      variant="primary"
-      className="w-full"
-      icon={<Play size={13} />}
-      onClick={() => setRan(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))}
-    >
-      Run analysis
-    </Button>
-  );
+  const dateText = asOf.split("-").slice(1).concat(asOf.split("-")[0]).join("/");
 
   return (
-    <div className="@container h-full overflow-y-auto bg-white">
-      {/* Breadcrumb header */}
-      <header className="sticky top-0 z-20 flex group-data-paned/pane:hidden group-data-bar/pane:hidden h-11 items-center gap-2 border-b border-neutral-100 bg-white px-4 text-[13px]">
-        <span className="text-neutral-500">Detail analysis</span>
-        <ChevronRight size={13} className="text-neutral-300" />
-        <span className="font-mono text-[12px] font-medium text-neutral-900">{sec.secId}</span>
-        <span className="truncate text-neutral-500">{sec.issuer}</span>
-        <span className="ml-auto hidden text-[12px] text-neutral-400 @2xl:inline">Last run {ran}</span>
-      </header>
+    <div className="flex h-full min-h-0 flex-col bg-white">
+      <RecordHeader named="hide" kind="Detail analysis" title={sec.secId} mono description={sec.issuer} actions={<span className="hidden text-xs text-neutral-400 @2xl:inline">Last run {ran}</span>} />
+      <MessageBar tone="warning" action={<Button size="sm" onClick={() => onOpen("history", secId)}>Check transactions</Button>}>
+        <b className="font-medium">No price on file for {sec.secId}.</b> Market value shows 0.00, so the unrealized loss equals book value. The security matured on {sec.maturity}; check that the maturity was processed.
+      </MessageBar>
 
-      <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-6 py-6 @4xl:flex-row">
-        {/* Main column */}
-        <div className="@container min-w-0 flex-1 space-y-5">
-          <div>
-            <p className="k-eyebrow mb-2">{sec.secId} · Detail analysis</p>
-            <h2 className="font-display text-[40px] leading-none text-neutral-950">{sec.issuer}</h2>
-            <p className="mt-2.5 text-[13px] text-neutral-500">
-              {sec.assetClass} · {sec.secIdType} · {sec.currency} · Matures {sec.maturity}
-            </p>
-          </div>
-
-          {/* Data warning */}
-          <div className="flex items-start gap-3 border border-amber-200 bg-amber-50/60 px-4 py-3">
-            <CircleAlert size={16} className="mt-0.5 shrink-0 text-amber-600" />
-            <div className="min-w-0 flex-1 text-[13px]">
-              <p className="font-medium text-neutral-900">No price on file for {sec.secId}</p>
-              <p className="text-neutral-600">
-                Market value shows 0.00, so the unrealized loss equals book value. The security matured on {sec.maturity}; check that the maturity was processed.
+      <div className="@container min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[1240px] flex-col gap-6 px-6 py-6 @4xl:flex-row">
+          {/* Main column */}
+          <div className="@container min-w-0 flex-1 space-y-4">
+            <div>
+              <p className="k-eyebrow mb-2">{sec.secId} · Detail analysis</p>
+              <h2 className="font-display text-[40px] leading-none text-neutral-950">{sec.issuer}</h2>
+              <p className="mt-2.5 text-[13px] text-neutral-500">
+                {sec.assetClass} · {sec.secIdType} · {sec.currency} · Matures {sec.maturity}
               </p>
             </div>
-            <Button size="sm" onClick={() => onOpen("history", secId)}>Check transactions</Button>
-          </div>
 
-          {/* Key figures */}
-          <div className="grid grid-cols-2 gap-px border border-neutral-200 bg-neutral-200 @2xl:grid-cols-5 [&>:last-child]:col-span-2 @2xl:[&>:last-child]:col-span-1">
-            <Stat label="Units" value={units.toLocaleString("en-US")} />
-            <Stat label="Book value" value={fmt(book)} sub="Stat basis" />
-            <Stat label="Market value" value="0.00" sub="No price" warn />
-            <Stat label="Unrealized" value={fmt(unreal)} negative sub="Stat basis" />
-            <Stat label="Book yield" value={`${bookYield.toFixed(3)}%`} />
-          </div>
-
-          {/* Values by basis */}
-          <section>
-            <div className="mb-2 flex items-baseline justify-between">
-              <h3 className="text-[13px] font-semibold text-neutral-900">
-                Values by basis <span className="font-normal text-neutral-500">in {sec.currency}</span>
-              </h3>
-              <p className="text-[12px] text-neutral-500">Lot All · Accrued 0.00 · Inflation ratio 1.0</p>
+            {/* Key figures */}
+            <div className="grid grid-cols-2 gap-px border border-neutral-200 bg-neutral-200 @2xl:grid-cols-5 [&>:last-child]:col-span-2 @2xl:[&>:last-child]:col-span-1">
+              <Tile size="sm" className={TILE} label="Units" value={units.toLocaleString("en-US")} />
+              <Tile size="sm" className={TILE} label="Book value" value={fmt(book)} sub="Stat basis" />
+              <Tile size="sm" className={TILE} label="Market value" value="0.00" sub="No price" subTone="warn" />
+              <Tile size="sm" className={TILE} label="Unrealized" value={fmt(unreal)} tone={unreal < 0 ? "negative" : undefined} sub="Stat basis" />
+              <Tile size="sm" className={TILE} label="Book yield" value={`${bookYield.toFixed(3)}%`} />
             </div>
-            <div className="border border-neutral-200">
+
+            <Panel
+              title={
+                <>
+                  Values by basis <span className="font-normal text-neutral-500">in {sec.currency}</span>
+                </>
+              }
+              actions={<span className="hidden text-xs text-neutral-500 @2xl:inline">Lot All · Accrued 0.00 · Inflation ratio 1.0</span>}
+            >
               <MaterialReactTable table={table} />
-            </div>
-          </section>
-        </div>
+            </Panel>
+          </div>
 
-        {/* Properties rail, as on a Linear issue. Stacks under the main column when narrow (split view). */}
-        <aside className="w-full shrink-0 space-y-3 @4xl:w-[280px]">
-          <Panel
-            title="Settings"
-            action={
-              <button type="button" onClick={() => setEditing((v) => !v)} className="text-[12px] font-medium text-keel hover:underline">
-                {editing ? "Done" : "Edit"}
-              </button>
-            }
-          >
-            {!editing ? (
-              <dl className="space-y-0.5">
-                <Prop label="As of" value={summary[0].replace("As of ", "")} />
-                <Prop label="Currency" value={currency} />
-                <Prop label="Method" value={method} />
-                <Prop label="Date basis" value={`${dateBasis === "ledger" ? "Ledger" : "Trade"}, ${dayBasis === "end" ? "end of day" : "start of day"}`} />
-                <Prop label="Position" value={position === "long" ? "Long" : "Short"} />
-                <Prop label="Portfolio" value={portfolios.join(", ")} />
-                <Prop label="Bases" value={bases.length === BASES.length ? "All 5" : bases.join(", ")} />
-              </dl>
-            ) : (
-              <div className="space-y-3">
-                <Field label="As of date" editing>
-                  <input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} className={inputCls} />
+          {/* Settings rail. Stacks under the main column when narrow (split view). */}
+          <aside className="w-full shrink-0 space-y-4 @4xl:w-[300px]">
+            <Panel
+              title="Settings"
+              actions={
+                <Button size="sm" variant="ghost" onClick={() => setEditing((v) => !v)}>
+                  {editing ? "Done" : "Edit"}
+                </Button>
+              }
+            >
+              <FormGrid two>
+                <Field label="As of date" value={dateText} editing={editing}>
+                  <DateInput value={asOf} onChange={(e) => setAsOf(e.target.value)} />
                 </Field>
-                <Field label="Currency basis" editing>
-                  <select value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputCls}>
-                    <option>Local</option>
-                    <option>Base</option>
-                    <option>Reporting</option>
-                  </select>
+                <Field label="Currency basis" value={currency} editing={editing}>
+                  <Select options={["Local", "Base", "Reporting"]} value={currency} onChange={setCurrency} />
                 </Field>
-                <Field label="Value method" editing>
-                  <select value={method} onChange={(e) => setMethod(e.target.value)} className={inputCls}>
-                    <option>Price</option>
-                    <option>Yield</option>
-                    <option>Spread</option>
-                  </select>
+                <Field label="Value method" value={method} editing={editing}>
+                  <Select options={["Price", "Yield", "Spread"]} value={method} onChange={setMethod} />
                 </Field>
-                <button type="button" onClick={() => setMore((v) => !v)} className="text-[12px] font-medium text-keel hover:underline" aria-expanded={more}>
-                  {more ? "Fewer options" : "More options"}
-                </button>
-                {more && (
-                  <div className="space-y-3 border-t border-dashed border-neutral-200 pt-3">
-                    <Field label="As of date basis" editing>
+                <Field label="Portfolio" value={portfolios.join(", ")} />
+                {(!editing || more) && (
+                  <>
+                    <Field label="As of date basis" value={dateBasis === "ledger" ? "Ledger" : "Trade"} editing={editing} wide={editing} group>
                       <Segmented size="sm" value={dateBasis} onChange={setDateBasis} options={[{ value: "ledger", label: "Ledger" }, { value: "trade", label: "Trade" }]} />
                     </Field>
-                    <Field label="Transaction date basis" editing>
+                    <Field label="Transaction date basis" value={dayBasis === "end" ? "End of day" : "Start of day"} editing={editing} wide={editing} group>
                       <Segmented size="sm" value={dayBasis} onChange={setDayBasis} options={[{ value: "start", label: "Start of day" }, { value: "end", label: "End of day" }]} />
                     </Field>
-                    <Field label="Position" editing>
+                    <Field label="Position" value={position === "long" ? "Long" : "Short"} editing={editing} wide={editing} group>
                       <Segmented size="sm" value={position} onChange={setPosition} options={[{ value: "long", label: "Long" }, { value: "short", label: "Short" }]} />
                     </Field>
-                    <Field label="Accounting basis" editing>
-                      <div className="flex flex-wrap gap-1">
+                    <Field label="Accounting bases" value={bases.length === BASES.length ? "All 5" : bases.join(", ")} editing={editing} wide={editing} group>
+                      <ControlRow>
                         {BASES.map((b) => {
                           const on = bases.includes(b);
-                          return (
-                            <button
-                              key={b}
-                              type="button"
-                              aria-pressed={on}
-                              onClick={() => setBases((cur) => (on ? (cur.length > 1 ? cur.filter((x) => x !== b) : cur) : BASES.filter((x) => cur.includes(x) || x === b)))}
-                              className={clsx(
-                                "h-6 border px-2 text-[12px]",
-                                on ? "border-keel/40 bg-keel/10 font-medium text-keel-deep" : "border-neutral-200 text-neutral-600 hover:bg-neutral-50",
-                              )}
-                            >
-                              {b}
-                            </button>
-                          );
+                          return <Checkbox key={b} label={b} checked={on} onChange={() => setBases((cur) => (on ? (cur.length > 1 ? cur.filter((x) => x !== b) : cur) : BASES.filter((x) => cur.includes(x) || x === b)))} />;
                         })}
-                      </div>
+                      </ControlRow>
                     </Field>
-                  </div>
+                  </>
                 )}
-              </div>
-            )}
-            <div className="mt-3">{lastRun}</div>
-          </Panel>
-
-          {toggles.analysisInfo && (
-            <Panel title="Analysis">
-              <dl className="space-y-0.5">
-                <Prop label="Price date" value="" />
-                <Prop label="Price" value="0" />
-                <Prop label="Yield" value="0.0" />
-                <Prop label="Price to" value={`Maturity, ${sec.maturity}`} />
-                <Prop label="Price to par" value="100" />
-                <Prop label="Yield to worst" value="0.0" />
-                <Prop label="Mod. duration" value="0.0" />
-                <Prop label="Convexity" value="0.0" />
-                <Prop label="Average life" value="0.0" />
-              </dl>
+              </FormGrid>
+              <PanelBody>
+                <div className="flex flex-col gap-2">
+                  {editing && (
+                    <Button size="sm" variant="ghost" aria-expanded={more} onClick={() => setMore((v) => !v)}>
+                      {more ? "Fewer options" : "More options"}
+                    </Button>
+                  )}
+                  <Button variant="primary" icon={<Play size={13} />} onClick={() => setRan(new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }))}>
+                    Run analysis
+                  </Button>
+                </div>
+              </PanelBody>
             </Panel>
-          )}
 
-          <Panel title="Related">
-            <RelatedLink icon={<History size={14} />} label="Transaction history" onClick={(e) => onOpen("history", secId, { inSplit: e.shiftKey })} />
-            <RelatedLink icon={<FileSearch size={14} />} label="Security master" onClick={(e) => onOpen("smf", secId, { inSplit: e.shiftKey })} />
-          </Panel>
-        </aside>
+            {toggles.analysisInfo && (
+              <Panel title="Analysis">
+                <FormGrid two>
+                  <Field label="Price date" value="" />
+                  <Field label="Price" value="0" />
+                  <Field label="Yield" value="0.0" />
+                  <Field label="Price to" value={`Maturity, ${sec.maturity}`} />
+                  <Field label="Price to par" value="100" />
+                  <Field label="Yield to worst" value="0.0" />
+                  <Field label="Mod. duration" value="0.0" />
+                  <Field label="Convexity" value="0.0" />
+                  <Field label="Average life" value="0.0" />
+                </FormGrid>
+              </Panel>
+            )}
+
+            <Panel title="Related">
+              <PanelBody>
+                <div className="flex flex-col items-start gap-1">
+                  <Button variant="ghost" title="Shift-click to open in split view" icon={<History size={14} />} onClick={(e) => onOpen("history", secId, { inSplit: e.shiftKey })}>
+                    Transaction history
+                  </Button>
+                  <Button variant="ghost" title="Shift-click to open in split view" icon={<FileSearch size={14} />} onClick={(e) => onOpen("smf", secId, { inSplit: e.shiftKey })}>
+                    Security master
+                  </Button>
+                </div>
+              </PanelBody>
+            </Panel>
+          </aside>
+        </div>
       </div>
     </div>
   );
 }
 
-function Panel({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="border border-neutral-200 bg-white px-3 pt-2.5 pb-3">
-      <header className="mb-2 flex items-center justify-between">
-        <h3 className="k-eyebrow">{title}</h3>
-        {action}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-function Prop({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex min-h-7 items-center gap-3 text-[13px]">
-      <dt className="w-[96px] shrink-0 text-neutral-500">{label}</dt>
-      <dd className={clsx("min-w-0 truncate", value ? "text-neutral-900" : "text-neutral-400")}>{value || "—"}</dd>
-    </div>
-  );
-}
-
-function RelatedLink({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: (e: MouseEvent<HTMLButtonElement>) => void }) {
-  return (
-    <button type="button" onClick={onClick} title="Shift-click to open in split view" className="-mx-1.5 flex h-7 w-[calc(100%+12px)] items-center gap-2 px-1.5 text-left text-[13px] text-neutral-800 hover:bg-neutral-100">
-      <span className="text-neutral-500">{icon}</span>
-      {label}
-    </button>
-  );
-}
-
-function Stat({ label, value, sub, negative, warn }: { label: string; value: string; sub?: string; negative?: boolean; warn?: boolean }) {
-  return (
-    <div className="bg-white px-4 py-3">
-      <p className="k-eyebrow">{label}</p>
-      <p className={clsx("k-num mt-1.5 text-[19px] font-medium", negative ? "text-rose-700" : "text-neutral-950")}>{value}</p>
-      {sub && <p className={clsx("text-[11px]", warn ? "font-medium text-amber-700" : "text-neutral-400")}>{sub}</p>}
-    </div>
-  );
-}
+/* A figure in the row of tiles. */
+const TILE = "bg-white px-4 py-3";

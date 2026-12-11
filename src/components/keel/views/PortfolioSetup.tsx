@@ -15,7 +15,7 @@ import type { MRT_ColumnDef } from "material-react-table";
 import { useMemo, useRef, useState } from "react";
 import { Checkbox, ControlRow, DateInput, Field, LookupField, NumberInput, Select, TextInput } from "../form";
 import {
-  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, StatusTag,
+  DiscardDialog, FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, StatusTag,
   type SectionItem,
 } from "../record";
 import type { Portfolio } from "../lookupData";
@@ -92,7 +92,6 @@ export function PortfolioSetup({
   const [saved, setSaved] = useState(!!initial);
   const [confirming, setConfirming] = useState(false);
 
-  /* A lookup pick changes the form without a change event. */
   const touch = () => {
     setDirty(true);
     setSaved(false);
@@ -130,23 +129,19 @@ export function PortfolioSetup({
       (missing.length ? (
         <span className={tried ? "bg-rose-100 px-1 text-[11px] font-medium text-rose-800 tabular-nums" : "bg-neutral-200 px-1 text-[11px] font-medium text-neutral-700 tabular-nums"}>{missing.length}</span>
       ) : (
-        <CircleCheck size={13} className="text-emerald-600" />
+        <CircleCheck size={13} className="text-keel" />
       )),
   }));
 
   return (
-    <RecordScreen
-      onChangeCapture={() => {
-        setDirty(true);
-        setSaved(false);
-      }}
-    >
+    <RecordScreen onTouch={touch}>
+      {confirming && <DiscardDialog what="this portfolio" onKeep={() => setConfirming(false)} onDiscard={onCancel} />}
       <RecordHeader
         kind="Portfolios"
         title={req.abbr.trim() || "New portfolio"}
         status={
           saved ? (
-            <span className="inline-flex items-center gap-1 text-[12px] text-neutral-500"><CircleCheck size={13} className="text-emerald-600" /> Saved</span>
+            <span className="inline-flex items-center gap-1 text-[12px] text-neutral-500"><CircleCheck size={13} className="text-keel" /> Saved</span>
           ) : (
             <StatusTag>Not saved</StatusTag>
           )
@@ -177,7 +172,7 @@ export function PortfolioSetup({
                   <Field label="Short name"><TextInput defaultValue={initial?.name} /></Field>
                   <Field label="Long name" wide><TextInput /></Field>
                   <Field label="Legal entity identifier (LEI)" group>
-                    <LookupField placeholder="20 characters" maxLength={20} lookup="lei" lookupLabel="Look up LEI" onPick={(row) => { setLegalName(row.name); touch(); }} />
+                    <LookupField placeholder="20 characters" maxLength={20} lookup="lei" lookupLabel="Look up LEI" onPick={(row) => setLegalName(row.name)} />
                   </Field>
                   <Field label="Legal name" wide value={legalName} hint="Filled in from the LEI" />
                   <Field label="Country" required error={err("country")}>
@@ -202,7 +197,7 @@ export function PortfolioSetup({
                     <DateInput value={req.fiscalYearEnd} onChange={(e) => set("fiscalYearEnd")(e.target.value)} invalid={err("fiscalYearEnd")} />
                   </Field>
                   <Field label="Ledger date"><Select options={["Settlement date", "Trade date"]} /></Field>
-                  <Field label="Holiday schedule" group><LookupField name="" lookup="holiday" lookupLabel="Look up holiday schedule" onPick={touch} /></Field>
+                  <Field label="Holiday schedule" group><LookupField name="" lookup="holiday" lookupLabel="Look up holiday schedule" /></Field>
                   <Field label="Inception date"><DateInput /></Field>
                 </FormGrid>
               </Panel>
@@ -335,7 +330,7 @@ export function PortfolioSetup({
               </PanelRow>
               <EditableGrid
                 title="Contacts"
-                empty="No contacts yet."
+                empty="No contacts. Choose Add to enter one."
                 columns={[
                   { key: "no", header: "Contact number", width: 130 },
                   { key: "name", header: "Contact", width: 200 },
@@ -369,13 +364,7 @@ export function PortfolioSetup({
         </RecordBody>
       </RecordColumns>
 
-      {confirming ? (
-        <FooterBar note={<span className="text-[13px] text-neutral-800">Discard this portfolio? Your entries will be lost.</span>}>
-          <Button onClick={() => setConfirming(false)}>Keep editing</Button>
-          <Button variant="danger" onClick={onCancel}>Discard</Button>
-        </FooterBar>
-      ) : (
-        <FooterBar
+      <FooterBar
           note={
             missing.length ? (
               <button type="button" onClick={() => { setTried(true); setSection("detail"); }} className={tried ? "flex max-w-full items-center gap-1.5 text-left text-rose-700 hover:underline" : "flex max-w-full items-center gap-1.5 text-left text-neutral-500 hover:underline"}>
@@ -386,7 +375,7 @@ export function PortfolioSetup({
               </button>
             ) : (
               <span className="flex items-center gap-1.5">
-                <CircleCheck size={14} className="text-emerald-600" /> {saved ? "Saved. You can keep editing." : "All required fields are complete."}
+                <CircleCheck size={14} className="text-keel" /> {saved ? "Saved. You can keep editing." : "All required fields are complete."}
               </span>
             )
           }
@@ -394,7 +383,6 @@ export function PortfolioSetup({
           <Button onClick={cancel}>{saved ? "Close" : "Cancel"}</Button>
           <Button variant="primary" icon={<Save size={14} />} onClick={save}>Save portfolio</Button>
         </FooterBar>
-      )}
     </RecordScreen>
   );
 }

@@ -356,13 +356,150 @@ export function Menu({ x, y, items, onClose, width = MENU_W }: { x: number; y: n
   );
 }
 
-/* A figure with its decimals stepped back, so the magnitude reads first. */
+/* A figure with its decimals stepped back, so the magnitude reads first. Zero is muted, negative is red. */
 export function Num({ v, dp = 2, className }: { v: number; dp?: number; className?: string }) {
   const [int, dec] = v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp }).split(".");
   return (
-    <span className={clsx("k-num", v === 0 && "text-neutral-400", className)}>
+    <span className={clsx("k-num", v === 0 && "text-neutral-400", v < 0 && "text-rose-700", className)}>
       {int}
       {dec && <span className="k-dec">.{dec}</span>}
     </span>
+  );
+}
+
+/* ── Figures, filters ─────────────────────────────────────────────── */
+
+/** A headline figure: a small label, the number, and a line of context.
+ *  The caller's className places it (borders, padding, when it shows). */
+export function Tile({
+  label,
+  value,
+  sub,
+  tone,
+  subTone,
+  size = "md",
+  className,
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  /** Colours the figure: waiting or a warning, or a negative amount. */
+  tone?: "warn" | "negative";
+  /** Colours the line under the figure. */
+  subTone?: "warn";
+  size?: "sm" | "md";
+  className?: string;
+}) {
+  return (
+    <div className={className}>
+      <p className="k-eyebrow">{label}</p>
+      <p className={clsx("k-num mt-1.5 leading-none font-medium", size === "sm" ? "text-[17px]" : "text-[22px]", tone === "warn" ? "text-amber-700" : tone === "negative" ? "text-rose-700" : "text-neutral-950")}>{value}</p>
+      {sub && <p className={clsx("mt-1.5 text-[11px]", subTone === "warn" ? "font-medium text-amber-700" : "text-neutral-500")}>{sub}</p>}
+    </div>
+  );
+}
+
+/** A parameter shown as its name and current value, in a report's parameter bar. */
+export function FilterChip({ label, value, onClick }: { label: string; value: string; onClick?: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex h-7 shrink-0 items-center gap-1.5 border border-neutral-200 bg-white px-2 text-xs shadow-sm hover:bg-neutral-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-keel">
+      <span className="text-neutral-500">{label}</span>
+      <span className="font-medium text-neutral-900">{value}</span>
+    </button>
+  );
+}
+
+/* ── Feedback and overlays ────────────────────────────────────────── */
+
+/** Reports what the user just did, with Undo where it can be undone. The shell shows one at a time. */
+export function Toast({ children, onUndo }: { children: ReactNode; onUndo?: () => void }) {
+  return (
+    <div role="status" className="keel-ink k-rise fixed bottom-6 left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/30">
+      <CircleCheck size={16} className="shrink-0 text-keel" />
+      <span className="flex-1">{children}</span>
+      {onUndo && (
+        <Button size="sm" variant="ghost" className="text-keel" onClick={onUndo}>
+          Undo
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/** Floats over a table while rows are ticked: the count, what it adds up to, and what can be done. */
+export function SelectionBar({ count, detail, onClear, children }: { count: number; detail?: ReactNode; onClear: () => void; children: ReactNode }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-14 z-40 flex justify-center">
+      <div
+        role="toolbar"
+        aria-label="Actions for selected rows"
+        className="keel-ink k-rise pointer-events-auto flex h-12 items-center gap-1.5 border border-neutral-200 bg-white pr-1.5 pl-1.5 whitespace-nowrap text-neutral-900 shadow-2xl shadow-black/40"
+      >
+        <span className="flex h-9 items-center gap-2 bg-neutral-100 pr-1 pl-3 text-[13px] font-medium">
+          <span className="k-num text-keel">{count}</span> selected
+          {detail && <span className="k-num hidden text-xs font-normal text-neutral-500 @2xl:inline">{detail}</span>}
+          <IconButton label="Clear selection" onClick={onClear}>
+            <X size={13} />
+          </IconButton>
+        </span>
+        {children}
+        <span className="mx-1 hidden items-center gap-1 text-[11px] text-neutral-500 @3xl:flex">
+          <Kbd>Esc</Kbd> clears
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The frame every dialog shares: a dimmed page and a box near the top. Esc or a click outside closes it. */
+export function Dialog({ label, onClose, width = 600, children }: { label: string; onClose: () => void; width?: number; children: ReactNode }) {
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  return createPortal(
+    <div className="fixed inset-0 z-[90] flex items-start justify-center bg-neutral-950/20 pt-[12vh]" onMouseDown={onClose}>
+      <div role="dialog" aria-modal aria-label={label} style={{ width }} className="max-w-[92vw] border border-neutral-200 bg-white text-neutral-900 shadow-2xl shadow-black/20" onMouseDown={(e) => e.stopPropagation()}>
+        {children}
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** Asks before something that cannot be undone. The safe answer has the focus. */
+export function ConfirmDialog({
+  title,
+  children,
+  confirmLabel,
+  cancelLabel = "Cancel",
+  onConfirm,
+  onCancel,
+}: {
+  title: string;
+  /** What will be lost. */
+  children: ReactNode;
+  /** A verb for what happens, e.g. "Discard". */
+  confirmLabel: string;
+  cancelLabel?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <Dialog label={title} onClose={onCancel} width={420}>
+      <div className="px-4 pt-4 pb-3">
+        <h2 className="text-[13px] font-semibold text-neutral-950">{title}</h2>
+        <p className="mt-1 text-[13px] text-neutral-600">{children}</p>
+      </div>
+      <footer className="flex justify-end gap-2 border-t border-neutral-200 px-4 py-3">
+        <Button autoFocus onClick={onCancel}>
+          {cancelLabel}
+        </Button>
+        <Button variant="danger" onClick={onConfirm}>
+          {confirmLabel}
+        </Button>
+      </footer>
+    </Dialog>
   );
 }

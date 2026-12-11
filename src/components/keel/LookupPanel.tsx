@@ -13,12 +13,12 @@ import { subGridOptions } from "./tableOptions";
 import { Button, SideFrame } from "./ui";
 
 /** Gives the lookup fields inside it a panel to open. */
-export function LookupHost({ children }: { children: ReactNode }) {
+export function LookupHost({ children, onPick }: { children: ReactNode; /** A pick changes the record without a change event. */ onPick?: () => void }) {
   const [request, setRequest] = useState<LookupRequest | null>(null);
   return (
     <LookupContext.Provider value={setRequest}>
       {children}
-      {request && <LookupPanel request={request} onClose={() => setRequest(null)} />}
+      {request && <LookupPanel request={{ ...request, onPick: (row) => { request.onPick(row); onPick?.(); } }} onClose={() => setRequest(null)} />}
     </LookupContext.Provider>
   );
 }
