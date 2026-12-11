@@ -1,4 +1,4 @@
-# Keel — fund accounting workspace prototype
+# Keel — accounting workspace prototype
 
 A ribbon-and-tabs accounting workspace with its own visual identity: an ink frame around a paper
 work panel, one teal accent, and the day's close drawn as a line of bars. Page: `src/pages/keel.tsx`.

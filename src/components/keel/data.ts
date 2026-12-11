@@ -84,7 +84,7 @@ export const NOTES_SAMPLE: Record<number, Note[]> = {
   ],
   92251: [
     { id: "n-2", type: "Settlement", subject: "Distribution notice", body: "Notice received. Cash expected on settlement date.", author: "Operations desk", at: "8 Dec 2026, 11:30 AM" },
-    { id: "n-3", type: "Transaction – general", subject: "", body: "Amount matches the partnership statement.", author: "Fund accounting", at: "9 Dec 2026, 9:05 AM" },
+    { id: "n-3", type: "Transaction – general", subject: "", body: "Amount matches the partnership statement.", author: "Accounting team", at: "9 Dec 2026, 9:05 AM" },
   ],
 };
 
