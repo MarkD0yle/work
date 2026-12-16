@@ -45,6 +45,8 @@ export function SplitButton({
   size = "md",
   icon,
   disabled,
+  faceDisabled,
+  title,
   onClick,
   items,
   menuLabel,
@@ -54,6 +56,10 @@ export function SplitButton({
   size?: "sm" | "md";
   icon?: ReactNode;
   disabled?: boolean;
+  /** Disables only the main button: the menu stays available. */
+  faceDisabled?: boolean;
+  /** Tooltip for the main button. */
+  title?: string;
   onClick: () => void;
   items: MenuItem[];
   /** Names the arrow button, e.g. "More ways to post". */
@@ -64,7 +70,7 @@ export function SplitButton({
   const arrow = useRef<HTMLButtonElement>(null);
   return (
     <span className="inline-flex shrink-0">
-      <Button variant={variant} size={size} icon={icon} disabled={disabled} onClick={onClick}>
+      <Button variant={variant} size={size} icon={icon} disabled={disabled || faceDisabled} title={title} onClick={onClick}>
         {children}
       </Button>
       <Button

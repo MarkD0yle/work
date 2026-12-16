@@ -4,28 +4,46 @@
  *   only framed surface.
  * - Workspace name at the top, with search and new-tab beside it.
  * - One scrolling list: a "Waiting to post" inbox row, then Favourites,
- *   My views, Shared and System. Each section header collapses.
+ *   My grids, Shared and System. Each section header collapses.
+ * - My grids holds the grids Keel ships with and the ones the user saved
+ *   (Save ▾ on a grid), in folders. Saved ones can be deleted, with Undo.
+ * - A screen layout the user saves (Screen layout button) is a folder in My
+ *   grids too, after the grid folders, marked with its pane icon. Its name
+ *   opens the layout; opened as a folder it lists its panes: the grid in each,
+ *   by its name in My grids, with an icon marking which pane it fills. The
+ *   layouts Keel ships with stay in the Screen layout button only.
+ * - While a screen layout is on screen, a grid in it shows that pane icon in
+ *   place of its table icon, so the sidebar shows where each grid is.
  * - The active view is a soft grey row, not a coloured one. Colour is kept
  *   for state.
  * - Collapses to a narrow rail. */
 
 import clsx from "clsx";
-import { ChevronDown, Inbox, Moon, Sun, SunMoon, PanelLeftClose, PanelLeftOpen, Search, SquarePen, Star, Table2 } from "lucide-react";
+import { ChevronDown, Inbox, Moon, Sun, SunMoon, PanelLeftClose, PanelLeftOpen, Search, SquarePen, Star, Table2, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { IconButton } from "./ui";
 import { THEMES, type ThemeMode } from "./theme";
 import { FAVOURITES, GRID_GROUPS, SHARED_GRIDS, SYSTEM_GRIDS, type GridGroup } from "./data";
+import { FOLDERS, MY_FOLDER, useSaved, type SavedGrid } from "./gridStore";
+import { savedPanes, savedRects, type LayoutNode, type SavedLayout, type SavedNode } from "./layout";
+import { LayoutIcon } from "./LayoutPicker";
 
 const OPEN_HEIGHT_KEY = "keel.openHeight";
 /** Room for eight tabs and the heading. */
 const OPEN_HEIGHT = 264;
 
 type OpenGrid = (name: string, opts?: { inSplit?: boolean }) => void;
+/** The screen layout on screen, and the pane each grid in it fills (by grid name). */
+type Placed = { root: LayoutNode; panes: Record<string, string> };
 
 export function Sidebar({
   collapsed,
   onToggle,
   activeGrid,
+  placed,
+  onApplyLayout,
+  onDeleteGrid,
+  onDeleteLayout,
   waiting,
   onOpenGrid,
   onQuickFind,
@@ -40,6 +58,10 @@ export function Sidebar({
   collapsed: boolean;
   onToggle: () => void;
   activeGrid?: string;
+  placed?: Placed;
+  onApplyLayout: (root: SavedNode) => void;
+  onDeleteGrid: (grid: SavedGrid) => void;
+  onDeleteLayout: (layout: SavedLayout) => void;
   waiting: number;
   onOpenGrid: OpenGrid;
   onQuickFind: () => void;
@@ -55,7 +77,16 @@ export function Sidebar({
   spaces?: { top: ReactNode; pinned: ReactNode; temporary: ReactNode; footer: ReactNode; rail: ReactNode };
 }) {
   const [closed, setClosed] = useState<Record<string, boolean>>({ shared: true, system: true, all: true });
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ daily: true });
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({ daily: true, [MY_FOLDER]: true });
+  const saved = useSaved();
+  /* My grids: the folders Keel ships with, plus "Saved grids", each with the user's grids added. */
+  const mine = saved.grids.filter((g) => !g.override);
+  const myGroups: (GridGroup & { saved: SavedGrid[] })[] = FOLDERS.map((f) => ({
+    id: f.id,
+    name: f.name,
+    items: GRID_GROUPS.find((g) => g.id === f.id)?.items ?? [],
+    saved: mine.filter((g) => g.folder === f.id),
+  })).filter((g) => g.items.length + g.saved.length > 0);
   const toggle = (id: string) => setClosed((c) => ({ ...c, [id]: !c[id] }));
 
   /* Vertical tabs: the Open list keeps one height, so the views below it do not
@@ -92,9 +123,59 @@ export function Sidebar({
     );
   }
 
-  const groupList = (groups: GridGroup[]) =>
+  /* Screen layouts the user saved: folders in My grids, holding the grid in each pane. */
+  const layoutFolders = saved.screenLayouts.map((l) => {
+    const open = openGroups[`layout-${l.id}`] ?? false;
+    return (
+      <div key={l.id}>
+        <div className="group/folder flex h-7 items-center hover:bg-neutral-200/60">
+          <button
+            type="button"
+            title="Open this screen layout. Its panes are listed under it"
+            onClick={() => onApplyLayout(l.root)}
+            className="flex h-full min-w-0 flex-1 items-center gap-2 pl-2 text-left text-[13px] font-medium text-neutral-700"
+          >
+            <span className="text-neutral-500"><LayoutIcon shape={savedRects(l.root)} size={14} /></span>
+            <span className="truncate">{l.name}</span>
+          </button>
+          <button
+            type="button"
+            aria-label={`Delete screen layout ${l.name}`}
+            title="Delete screen layout"
+            onClick={() => onDeleteLayout(l)}
+            className="flex h-6 w-6 shrink-0 items-center justify-center text-neutral-500 opacity-0 group-hover/folder:opacity-100 hover:bg-neutral-300/60 hover:text-neutral-900 focus-visible:opacity-100"
+          >
+            <X size={12} />
+          </button>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`${open ? "Hide" : "Show"} the grids in ${l.name}`}
+            onClick={() => setOpenGroups((o) => ({ ...o, [`layout-${l.id}`]: !open }))}
+            className="flex h-full w-7 items-center justify-center text-neutral-400 hover:text-neutral-800"
+          >
+            <ChevronDown size={12} className={clsx("transition-transform", !open && "-rotate-90")} />
+          </button>
+        </div>
+        {open &&
+          savedPanes(l.root).map((p, i) =>
+            p?.kind === "grid" && p.grid ? (
+              <Item key={i} name={p.grid} nested active={activeGrid === p.grid} icon={<LayoutIcon shape={savedRects(l.root)} paneIndex={i} size={13} />} iconTitle={`Pane ${i + 1} of ${l.name}`} onOpenGrid={onOpenGrid} />
+            ) : (
+              <div key={i} className="flex h-7 items-center gap-2 pr-2 pl-6 text-[13px] text-neutral-500">
+                <LayoutIcon shape={savedRects(l.root)} paneIndex={i} size={13} />
+                <span className="truncate">{p?.title ?? "Empty pane"}</span>
+              </div>
+            ),
+          )}
+      </div>
+    );
+  });
+
+  const groupList = (groups: (GridGroup & { saved?: SavedGrid[] })[]) =>
     groups.map((g) => {
       const open = openGroups[g.id] ?? false;
+      const count = g.items.length + (g.saved?.length ?? 0);
       return (
         <div key={g.id}>
           <button
@@ -105,11 +186,15 @@ export function Sidebar({
           >
             <span className="h-2 w-2 shrink-0 bg-neutral-400" />
             <span className="flex-1 truncate font-medium">{g.name}</span>
-            {g.items.length > 0 && (
+            {count > 0 && (
               <ChevronDown size={12} className={clsx("text-neutral-400 transition-transform", !open && "-rotate-90")} />
             )}
           </button>
-          {open && g.items.map((item) => <Item key={item} name={item} nested active={activeGrid === item} onOpenGrid={onOpenGrid} />)}
+          {open && g.items.map((item) => <Item key={item} name={item} nested active={activeGrid === item} placed={placed} onOpenGrid={onOpenGrid} />)}
+          {open &&
+            g.saved?.map((sg) => (
+              <Item key={sg.id} name={sg.name} nested active={activeGrid === sg.name} placed={placed} onOpenGrid={onOpenGrid} onDelete={() => onDeleteGrid(sg)} />
+            ))}
         </div>
       );
     });
@@ -186,7 +271,7 @@ export function Sidebar({
             {/* Everything else stays reachable, folded away. */}
             <Section label="All views" closed={closed.all} onToggle={() => toggle("all")}>
               <div className="pl-2">
-                <Section label="My views" closed={closed.mine} onToggle={() => toggle("mine")}>{groupList(GRID_GROUPS)}</Section>
+                <Section label="My grids" closed={closed.mine} onToggle={() => toggle("mine")}>{groupList(myGroups)}{layoutFolders}</Section>
                 <Section label="Shared" closed={closed.shared} onToggle={() => toggle("shared")}>{groupList(SHARED_GRIDS)}</Section>
                 <Section label="System" closed={closed.system} onToggle={() => toggle("system")}>{groupList(SYSTEM_GRIDS)}</Section>
               </div>
@@ -200,7 +285,7 @@ export function Sidebar({
                 <Item key={f} name={f} icon={<Star size={13} />} active={activeGrid === f} onOpenGrid={onOpenGrid} />
               ))}
             </Section>
-            <Section label="My views" closed={closed.mine} onToggle={() => toggle("mine")}>{groupList(GRID_GROUPS)}</Section>
+            <Section label="My grids" closed={closed.mine} onToggle={() => toggle("mine")}>{groupList(myGroups)}{layoutFolders}</Section>
             <Section label="Shared" closed={closed.shared} onToggle={() => toggle("shared")}>{groupList(SHARED_GRIDS)}</Section>
             <Section label="System" closed={closed.system} onToggle={() => toggle("system")}>{groupList(SYSTEM_GRIDS)}</Section>
           </>
@@ -263,20 +348,44 @@ function Section({ label, closed, onToggle, children }: { label: string; closed?
   );
 }
 
-function Item({ name, icon, nested, active, onOpenGrid }: { name: string; icon?: ReactNode; nested?: boolean; active: boolean; onOpenGrid: OpenGrid }) {
+function Item({
+  name, icon, iconTitle, nested, active, placed, onOpenGrid, onDelete,
+}: {
+  name: string;
+  icon?: ReactNode;
+  iconTitle?: string;
+  nested?: boolean;
+  active: boolean;
+  placed?: Placed;
+  onOpenGrid: OpenGrid;
+  /** A grid the user saved: offers Delete. */
+  onDelete?: () => void;
+}) {
+  const pane = placed?.panes[name];
   return (
-    <button
-      type="button"
-      title="Shift-click to open in split view"
-      onClick={(e) => onOpenGrid(name, { inSplit: e.shiftKey })}
-      className={clsx(
-        "flex h-7 w-full items-center gap-2 pr-2 text-left text-[13px]",
-        nested ? "pl-6" : "pl-2",
-        active ? "bg-neutral-200/80 font-medium text-neutral-900" : "text-neutral-700 hover:bg-neutral-200/60",
+    <div className={clsx("group/item flex h-7 items-center", active ? "bg-neutral-200/80" : "hover:bg-neutral-200/60")}>
+      <button
+        type="button"
+        title={pane ? "In the screen layout on screen, in the pane shown" : "Shift-click to open in split view"}
+        onClick={(e) => onOpenGrid(name, { inSplit: e.shiftKey })}
+        className={clsx("flex h-full min-w-0 flex-1 items-center gap-2 pr-2 text-left text-[13px]", nested ? "pl-6" : "pl-2", active ? "font-medium text-neutral-900" : "text-neutral-700")}
+      >
+        <span title={iconTitle} className={pane ? "text-keel" : "text-neutral-500"}>
+          {pane && placed ? <LayoutIcon shape={placed.root} paneId={pane} size={13} /> : (icon ?? <Table2 size={13} />)}
+        </span>
+        <span className="truncate">{name}</span>
+      </button>
+      {onDelete && (
+        <button
+          type="button"
+          aria-label={`Delete ${name} from My grids`}
+          title="Delete from My grids"
+          onClick={onDelete}
+          className="mr-1 flex h-6 w-6 shrink-0 items-center justify-center text-neutral-500 opacity-0 group-hover/item:opacity-100 hover:bg-neutral-300/60 hover:text-neutral-900 focus-visible:opacity-100"
+        >
+          <X size={12} />
+        </button>
       )}
-    >
-      <span className="text-neutral-500">{icon ?? <Table2 size={13} />}</span>
-      <span className="truncate">{name}</span>
-    </button>
+    </div>
   );
 }

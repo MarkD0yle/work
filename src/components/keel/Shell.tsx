@@ -5,6 +5,7 @@
 import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react";
+import { deleteGrid, deleteScreenLayout, useSaved } from "./gridStore";
 import { inView, NOTES_SAMPLE, securityInfo, TRANSACTIONS, VIEW_TOTALS } from "./data";
 import { PORTFOLIOS } from "./lookupData";
 import { QuickFind } from "./QuickFind";
@@ -570,6 +571,7 @@ export default function KeelShell() {
           <GridTab
             tab={tab}
             rows={rows}
+            onSavedAs={(grid) => dispatch({ type: "showGrid", id: tab.id, grid })}
             setSelection={setSelection}
             onOpen={openFor}
             onOpenTa={openTa}
@@ -663,6 +665,10 @@ export default function KeelShell() {
   const spaceActions = { spaces, current: space, onSwitch: (id: string) => switchSpace(id), onAdd: addSpace };
 
   const activeGrid = focused?.kind === "grid" ? focused.grid : undefined;
+  /* Grids in the screen layout on screen, and the pane each is in: the sidebar marks them. */
+  const placed = layout
+    ? { root: layout.root, panes: Object.fromEntries(leaves(layout.root).flatMap((p) => { const t = tabById(p.tabId); return t?.kind === "grid" && t.grid ? [[t.grid, p.id]] : []; })) }
+    : undefined;
 
   return (
     <ThemeProvider theme={muiTheme}>
@@ -672,6 +678,10 @@ export default function KeelShell() {
           collapsed={sidebarCollapsed}
           onToggle={() => setSidebarCollapsed((v) => !v)}
           activeGrid={activeGrid}
+          placed={placed}
+          onApplyLayout={(root) => dispatch({ type: "applySaved", root })}
+          onDeleteGrid={(g) => notify(`Deleted "${g.name}" from My grids`, deleteGrid(g.id))}
+          onDeleteLayout={(l) => notify(`Deleted screen layout "${l.name}"`, deleteScreenLayout(l.id))}
           waiting={rows.filter((r) => r.status === "Not Posted").length}
           onOpenGrid={openGrid}
           onQuickFind={() => setFinding("all")}
@@ -907,10 +917,11 @@ export default function KeelShell() {
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, setSelection, onOpen, onOpenTa, onOpenPortfolio, onCount, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
+  tab, rows, onSavedAs, setSelection, onOpen, onOpenTa, onOpenPortfolio, onCount, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
 }: {
   tab: Tab;
   rows: Transaction[];
+  onSavedAs: (grid: string) => void;
   setSelection: React.Dispatch<React.SetStateAction<Record<string, Transaction[]>>>;
   onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean }) => void;
   onOpenTa: (ta: number) => void;
@@ -929,11 +940,15 @@ function GridTab({
   status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
-  const data = useMemo(() => rows.filter(inView(tab.grid)), [rows, tab.grid]);
+  /* A saved grid shows the rows of the grid it was saved from. */
+  const source = useSaved().grids.find((g) => g.name === tab.grid)?.source ?? tab.grid;
+  const data = useMemo(() => rows.filter(inView(source)), [rows, source]);
   const report = useCallback((c: GridCount) => onCount(tab.id, c), [onCount, tab.id]);
   return (
     <TransactionsGrid
       title={tab.title}
+      gridName={tab.grid ?? tab.title}
+      onSavedAs={onSavedAs}
       rows={data}
       onSelectionChange={onSelectionChange}
       onOpen={onOpen}

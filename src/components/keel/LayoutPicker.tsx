@@ -1,20 +1,26 @@
-/* Keel — layout picker, modelled on the layout menu in trading terminals.
+/* Keel — screen layout picker, modelled on the layout menu in trading terminals.
  *
- * Left: preset arrangements by number of panes. Right: saved layouts (an
- * arrangement plus what is in it) and what the panes keep in step. */
+ * Left: preset arrangements by number of panes. Right: saved screen layouts
+ * (an arrangement plus the grid or screen in each pane) and what the panes
+ * keep in step.
+ *
+ * "Screen layout" everywhere, so it is never confused with a grid's column
+ * layout. Each saved layout lists its grids by the names they have in My
+ * grids. A layout the user saves is also a folder in My grids (Sidebar.tsx). */
 
 import clsx from "clsx";
 import { ChevronDown, LayoutDashboard, X } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { deleteScreenLayout, saveScreenLayout, useSaved } from "./gridStore";
 import {
-  BUILT_IN_LAYOUTS, loadLayouts, PRESETS, sameShape, savedRects, shapeOf, shapeRects, storeLayouts, SYNC_OPTIONS, toSaved,
-  type LayoutNode, type SavedLayout, type Shape, type Sync,
+  BUILT_IN_LAYOUTS, PRESETS, sameShape, savedPanes, savedRects, shapeOf, shapeRects, SYNC_OPTIONS, toSaved,
+  type LayoutNode, type Shape, type Sync,
 } from "./layout";
 import { Button } from "./ui";
 import { isLayoutVisible, type Dispatch, type WorkspaceState } from "./useWorkspace";
 
-/** A layout drawn as a small icon. `paneId` fills one pane in. */
-export function LayoutIcon({ shape, paneId, size = 22 }: { shape: Shape | LayoutNode; paneId?: string; size?: number }) {
+/** A layout drawn as a small icon. `paneId`, or `paneIndex` in reading order, fills one pane in. */
+export function LayoutIcon({ shape, paneId, paneIndex, size = 22 }: { shape: Shape | LayoutNode; paneId?: string; paneIndex?: number; size?: number }) {
   const w = size;
   const h = Math.round(size * 0.82);
   return (
@@ -26,7 +32,7 @@ export function LayoutIcon({ shape, paneId, size = 22 }: { shape: Shape | Layout
           y={0.6 + r.y * (h - 1.2)}
           width={r.w * (w - 1.2)}
           height={r.h * (h - 1.2)}
-          fill={paneId && id === paneId ? "currentColor" : "none"}
+          fill={(paneId && id === paneId) || i === paneIndex ? "currentColor" : "none"}
         />
       ))}
     </svg>
@@ -72,7 +78,7 @@ export function LayoutButton(props: Props) {
         )}
       >
         {root ? <LayoutIcon shape={root} size={16} /> : <LayoutDashboard size={14} />}
-        {!props.compact && "Layout"}
+        {!props.compact && "Screen layout"}
         {!props.compact && <ChevronDown size={12} />}
       </button>
       {at && <LayoutPopover {...props} at={at} button={button} root={root} onClose={close} />}
@@ -89,7 +95,7 @@ function LayoutPopover({
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [mine, setMine] = useState<SavedLayout[]>(loadLayouts);
+  const mine = useSaved().screenLayouts;
   const [name, setName] = useState("");
   const current: Shape = root ? shapeOf(root) : "pane";
 
@@ -111,16 +117,11 @@ function LayoutPopover({
     (el?.querySelector<HTMLElement>("[aria-checked=true][data-preset]") ?? el?.querySelector<HTMLElement>("[data-preset]"))?.focus();
   }, []);
 
-  const store = (next: SavedLayout[]) => {
-    setMine(next);
-    storeLayouts(next);
-  };
   const save = () => {
     const n = name.trim();
     if (!n || !root) return;
-    const entry: SavedLayout = { id: `l-${Date.now()}`, name: n, root: toSaved(root, state.tabs) };
     // Saving under a name already in use replaces it.
-    store([...mine.filter((l) => l.name.toLowerCase() !== n.toLowerCase()), entry]);
+    saveScreenLayout({ name: n, root: toSaved(root, state.tabs) });
     setName("");
   };
   const exists = mine.some((l) => l.name.toLowerCase() === name.trim().toLowerCase());
@@ -182,27 +183,33 @@ function LayoutPopover({
       </div>
 
       <div className="flex w-72 shrink-0 flex-col border-l border-neutral-200">
-        <h3 className="px-3 pt-3 pb-1 text-[12px] font-medium text-neutral-500">Saved layouts</h3>
+        <h3 className="px-3 pt-3 pb-1 text-[12px] font-medium text-neutral-500">Saved screen layouts</h3>
         <ul>
           {[...BUILT_IN_LAYOUTS, ...mine].map((l) => (
-            <li key={l.id} className="group/row flex h-8 items-center hover:bg-neutral-100">
+            <li key={l.id} className="group/row flex min-h-8 items-center hover:bg-neutral-100">
               <button
                 type="button"
                 onClick={() => {
                   dispatch({ type: "applySaved", root: l.root });
                   onClose();
                 }}
-                className="flex h-full min-w-0 flex-1 items-center gap-2.5 px-3 text-left text-[13px] text-neutral-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-keel"
+                className="flex h-full min-w-0 flex-1 items-start gap-2.5 px-3 py-1.5 text-left text-[13px] text-neutral-900 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-keel"
               >
-                <span className="text-neutral-500"><LayoutIcon shape={savedRects(l.root)} size={16} /></span>
-                <span className="truncate">{l.name}</span>
+                <span className="mt-0.5 text-neutral-500"><LayoutIcon shape={savedRects(l.root)} size={16} /></span>
+                <span className="min-w-0">
+                  <span className="block truncate">{l.name}</span>
+                  {/* The grids it opens, by their names in My grids. */}
+                  <span className="block truncate text-[11.5px] leading-4 text-neutral-500">
+                    {savedPanes(l.root).map((p) => p?.title ?? "Empty").join(" · ")}
+                  </span>
+                </span>
               </button>
               {!l.builtIn && (
                 <button
                   type="button"
                   aria-label={`Delete layout ${l.name}`}
                   title="Delete layout"
-                  onClick={() => store(mine.filter((m) => m.id !== l.id))}
+                  onClick={() => deleteScreenLayout(l.id)}
                   className="mr-1.5 flex h-6 w-6 shrink-0 items-center justify-center text-neutral-500 opacity-0 group-hover/row:opacity-100 hover:bg-neutral-200 hover:text-neutral-900 focus-visible:opacity-100"
                 >
                   <X size={13} />
@@ -222,13 +229,16 @@ function LayoutPopover({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Name this layout"
-              aria-label="Layout name"
+              placeholder="Name this screen layout"
+              aria-label="Screen layout name"
               className="h-7 min-w-0 flex-1 border border-neutral-300 px-2 text-[12px] outline-none placeholder:text-neutral-500 focus:border-keel focus:ring-1 focus:ring-keel"
             />
             <Button size="sm" type="submit" disabled={!name.trim()}>{exists ? "Replace" : "Save"}</Button>
           </form>
         )}
+        <p className="px-3 pt-2 text-[11.5px] leading-4 text-neutral-500">
+          Each pane opens its grid as saved in My grids, with that grid's columns and filters. A layout you save is also a folder in My grids, holding its grids.
+        </p>
 
         <h3 className="mt-3 border-t border-neutral-200 px-3 pt-3 pb-1 text-[12px] font-medium text-neutral-500">Keep panes in step</h3>
         <div className="pb-2">
