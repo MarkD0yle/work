@@ -6,7 +6,7 @@
 import { createContext, useContext } from "react";
 
 export type LookupKind = "portfolio" | "bank" | "issuer" | "lei" | "holiday";
-export type LookupRow = { code: string; name: string };
+export type LookupRow = { code: string; name: string; /** Where a legal entity is registered. */ country?: string; state?: string };
 export type LookupSet = { title: string; code: string; name: string; rows: LookupRow[] };
 
 /** Portfolios (sample). Also what Quick find lists when it is scoped to portfolios. */
@@ -56,10 +56,10 @@ export const LOOKUPS: Record<LookupKind, LookupSet> = {
     code: "LEI",
     name: "Legal name",
     rows: [
-      { code: "5493000KEEL00000A017", name: "Keel Demo Asset Management LLC" },
-      { code: "5493000KEEL00000B042", name: "Keel Demo Global Fixed Income Fund" },
-      { code: "5493000KEEL00000C061", name: "Keel Demo Core Plus Trust" },
-      { code: "5493000KEEL00000D088", name: "Keel Demo Pension Scheme" },
+      { code: "5493000KEEL00000A017", name: "Keel Demo Asset Management LLC", country: "United States", state: "New York" },
+      { code: "5493000KEEL00000B042", name: "Keel Demo Global Fixed Income Fund", country: "Ireland" },
+      { code: "5493000KEEL00000C061", name: "Keel Demo Core Plus Trust", country: "United States", state: "Massachusetts" },
+      { code: "5493000KEEL00000D088", name: "Keel Demo Pension Scheme", country: "United Kingdom" },
     ],
   },
   holiday: {

@@ -272,9 +272,13 @@ Open from the ribbon (**Notes**, with a row selected), the row's ⋯ menu, or th
 Open it from **Home → Portfolios → New portfolio**. It opens as a tab with its own contextual ribbon tab.
 
 - **One primary action.** Save portfolio is pinned to the bottom. Next to it is a live count of the
-  required fields still missing; clicking it jumps to them.
-- **Required fields first.** All seven required fields sit in Portfolio detail. Three are pre-filled.
-  The other sections are optional and start with defaults.
+  required fields still missing; each name jumps to its field.
+- **Required fields first.** All seven required fields sit in Portfolio detail. Only the period end
+  is pre-filled. The other sections are optional and start with defaults.
+- **Enter once.** The LEI comes first and fills the legal name, country and state. The short name
+  follows the long name, and the accounting basis dates follow the inception date, until edited.
+- **Nothing that records a decision is pre-set.** The chart of accounts starts empty and no basis
+  starts as reviewed. Fiscal year end offers the usual dates as one-click choices.
 - **Locked sections explain themselves.** Mutual funds and Investor unlock when Type changes.
 - **Errors appear next to the field**, after the first Save attempt, not in a dialog.
 - **Lists start empty with an Add button** (divisions, segments, STIF elections, contacts) instead

@@ -1,24 +1,30 @@
 /* Keel — New portfolio set-up.
  *
  * Design notes:
- * - One primary action: Save portfolio. It stays pinned at the bottom with a
- *   count of the required fields still missing, and a link that jumps to the
- *   first one. Today you only learn what is missing after Save fails.
+ * - One primary action: Save portfolio. It stays pinned at the bottom with the
+ *   required fields still missing; each name jumps to its field. Today you
+ *   only learn what is missing after Save fails.
  * - Seven fields are required and they all sit in the first section. Every
  *   other section is optional and starts with working defaults.
+ * - Enter once: the LEI comes first and fills the legal name, country and
+ *   state; the short name follows the long name and the basis dates follow
+ *   the inception date, each until it is edited.
+ * - Nothing that records a decision is pre-set: the chart of accounts starts
+ *   empty and no basis starts as reviewed.
  * - Sections that do not apply (Mutual funds, Investor) stay in the list but
  *   say why they are locked, and unlock when the portfolio type changes.
  * - Every section stays mounted, so moving between sections never loses input. */
 
 import { ArrowDown, ArrowUp, CircleAlert, CircleCheck, Save } from "lucide-react";
 import type { MRT_ColumnDef } from "material-react-table";
-import { useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Checkbox, ControlRow, DateInput, Field, LookupField, NumberInput, Select, TextInput } from "../form";
 import {
   DiscardDialog, FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, StatusTag,
   type SectionItem,
 } from "../record";
 import type { Portfolio } from "../lookupData";
+import { setAllPanels } from "../panels";
 import { EditableGrid, SubGrid } from "../SubGrid";
 import { Button, IconButton, Segmented } from "../ui";
 
@@ -53,7 +59,7 @@ const SECTIONS: SectionItem<SectionId>[] = [
   { id: "investor", label: "Investor" },
 ];
 
-/* The seven required fields. Three have sensible defaults already. */
+/* The seven required fields. Only the period end starts filled in. */
 type Required = { abbr: string; type: string; country: string; currency: string; chart: string; periodEnd: string; fiscalYearEnd: string };
 const REQUIRED_LABELS: Record<keyof Required, string> = {
   abbr: "Abbreviation",
@@ -63,6 +69,29 @@ const REQUIRED_LABELS: Record<keyof Required, string> = {
   chart: "Chart of accounts",
   periodEnd: "Current period end",
   fiscalYearEnd: "Current fiscal year end",
+};
+
+const STATES = ["California", "Massachusetts", "New York", "Texas"];
+const SHORT_NAME_MAX = 30;
+
+const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+/** The last day of this month. */
+const monthEnd = () => {
+  const now = new Date();
+  return iso(new Date(now.getFullYear(), now.getMonth() + 1, 0));
+};
+/* The usual fiscal year ends. Each resolves to its next date on or after the period end. */
+const YEAR_ENDS = [
+  { label: "Dec 31", month: 12, day: 31 },
+  { label: "Mar 31", month: 3, day: 31 },
+  { label: "Jun 30", month: 6, day: 30 },
+  { label: "Sep 30", month: 9, day: 30 },
+];
+const nextYearEnd = (month: number, day: number, from: string) => {
+  const md = `${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  const start = from || iso(new Date());
+  const year = Number(start.slice(0, 4));
+  return `${year}-${md}` >= start ? `${year}-${md}` : `${year + 1}-${md}`;
 };
 
 export function PortfolioSetup({
@@ -83,9 +112,18 @@ export function PortfolioSetup({
   };
   const [req, setReq] = useState<Required>({
     abbr: initial?.code ?? "", type: initial?.type ?? "", country: initial?.country ?? "", currency: initial?.currency ?? "",
-    chart: "1 · Chart 1", periodEnd: "2026-12-10", fiscalYearEnd: initial ? "2026-12-31" : "",
+    chart: initial ? "1 · Chart 1" : "", periodEnd: initial ? "2026-12-10" : monthEnd(), fiscalYearEnd: initial ? "2026-12-31" : "",
   });
   const [legalName, setLegalName] = useState("");
+  const [state, setState] = useState("");
+  const [longName, setLongName] = useState("");
+  const [shortName, setShortName] = useState(initial?.name ?? "");
+  /* The short name follows the long name until it is typed in. */
+  const [shortOwn, setShortOwn] = useState(!!initial);
+  const [holiday, setHoliday] = useState("");
+  const [inception, setInception] = useState("");
+  const uid = useId();
+  const fieldId = (k: keyof Required) => `${uid}-${k}`;
   const [status, setStatus] = useState("—");
   const [tried, setTried] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -109,10 +147,17 @@ export function PortfolioSetup({
     investor: req.type === "Partnership" ? undefined : "Set Type to Partnership to use this section",
   };
 
+  /* Shows what is missing and puts the cursor in one of the missing fields. */
+  const jump = (k: keyof Required) => {
+    setTried(true);
+    setSection("detail");
+    setAllPanels(true);
+    requestAnimationFrame(() => document.getElementById(fieldId(k))?.focus());
+  };
+
   const save = () => {
     if (missing.length) {
-      setTried(true);
-      setSection("detail");
+      jump(missing[0]);
       return;
     }
     setSaved(true);
@@ -160,27 +205,71 @@ export function PortfolioSetup({
             <SectionPane on={section === "detail"}>
               <Panel title="Identity">
                 <FormGrid>
+                  <Field label="Legal entity identifier (LEI)" group hint="Look it up to fill in the legal name, country and state">
+                    <LookupField
+                      placeholder="20 characters"
+                      maxLength={20}
+                      autoFocus={!initial}
+                      lookup="lei"
+                      lookupLabel="Look up LEI"
+                      onPick={(row) => {
+                        setLegalName(row.name);
+                        /* Fills what is still empty; a country already chosen is kept. */
+                        if (!req.country && row.country) {
+                          set("country")(row.country);
+                          setState(row.state ?? "");
+                        }
+                      }}
+                    />
+                  </Field>
+                  <Field label="Legal name" wide value={legalName} />
                   <Field label="Abbreviation" required error={err("abbr")} hint="Short code used across grids, e.g. GLB-FI-D">
-                    <TextInput mono value={req.abbr} onChange={(e) => set("abbr")(e.target.value.toUpperCase())} maxLength={12} autoFocus={!initial} invalid={err("abbr")} />
+                    <TextInput id={fieldId("abbr")} mono value={req.abbr} onChange={(e) => set("abbr")(e.target.value.toUpperCase())} maxLength={12} invalid={err("abbr")} />
                   </Field>
                   <Field label="Type" required error={err("type")}>
-                    <Select value={req.type} onChange={set("type")} options={TYPES} placeholder="Choose a type" invalid={err("type")} />
+                    <Select id={fieldId("type")} value={req.type} onChange={set("type")} options={TYPES} placeholder="Choose a type" invalid={err("type")} />
                   </Field>
                   <Field label="Portfolio number" hint="Leave blank to assign the next number">
                     <NumberInput placeholder="Assigned on save" inputMode="numeric" />
                   </Field>
-                  <Field label="Short name"><TextInput defaultValue={initial?.name} /></Field>
-                  <Field label="Long name" wide><TextInput /></Field>
-                  <Field label="Legal entity identifier (LEI)" group>
-                    <LookupField placeholder="20 characters" maxLength={20} lookup="lei" lookupLabel="Look up LEI" onPick={(row) => setLegalName(row.name)} />
+                  <Field label="Long name" wide>
+                    <TextInput
+                      value={longName}
+                      onChange={(e) => {
+                        setLongName(e.target.value);
+                        if (!shortOwn) setShortName(e.target.value.slice(0, SHORT_NAME_MAX).trimEnd());
+                      }}
+                    />
                   </Field>
-                  <Field label="Legal name" wide value={legalName} hint="Filled in from the LEI" />
+                  <Field label="Short name" hint={shortOwn ? undefined : "Follows the long name until you edit it"}>
+                    <TextInput
+                      value={shortName}
+                      maxLength={SHORT_NAME_MAX}
+                      onChange={(e) => {
+                        setShortName(e.target.value);
+                        /* Clearing it hands the name back to the long name. */
+                        setShortOwn(e.target.value !== "");
+                      }}
+                    />
+                  </Field>
                   <Field label="Country" required error={err("country")}>
-                    <Select value={req.country} onChange={set("country")} options={COUNTRIES} placeholder="Choose a country" invalid={err("country")} />
+                    <Select
+                      id={fieldId("country")}
+                      value={req.country}
+                      onChange={(v) => {
+                        set("country")(v);
+                        if (v !== "United States") setState("");
+                      }}
+                      options={COUNTRIES}
+                      placeholder="Choose a country"
+                      invalid={err("country")}
+                    />
                   </Field>
-                  <Field label="State"><Select options={["—", "California", "Massachusetts", "New York", "Texas"]} disabled={req.country !== "United States"} /></Field>
+                  <Field label="State" hint={req.country === "United States" ? undefined : "For the United States only"}>
+                    <Select value={state} onChange={setState} options={STATES} placeholder={req.country === "United States" ? "Choose a state" : "—"} disabled={req.country !== "United States"} />
+                  </Field>
                   <Field label="Currency" required error={err("currency")}>
-                    <Select value={req.currency} onChange={set("currency")} options={CURRENCIES} placeholder="Choose a currency" invalid={err("currency")} />
+                    <Select id={fieldId("currency")} value={req.currency} onChange={set("currency")} options={CURRENCIES} placeholder="Choose a currency" invalid={err("currency")} />
                   </Field>
                 </FormGrid>
               </Panel>
@@ -188,21 +277,49 @@ export function PortfolioSetup({
               <Panel title="Ledger and calendar">
                 <FormGrid>
                   <Field label="Chart of accounts" required error={err("chart")}>
-                    <Select value={req.chart} onChange={set("chart")} options={["1 · Chart 1", "2 · Chart 2"]} placeholder="Choose a chart" invalid={err("chart")} />
+                    <Select id={fieldId("chart")} value={req.chart} onChange={set("chart")} options={["1 · Chart 1", "2 · Chart 2"]} placeholder="Choose a chart" invalid={err("chart")} />
                   </Field>
-                  <Field label="Current period end" required error={err("periodEnd")}>
-                    <DateInput value={req.periodEnd} onChange={(e) => set("periodEnd")(e.target.value)} invalid={err("periodEnd")} />
+                  <Field label="Current period end" required error={err("periodEnd")} hint={initial ? undefined : "Starts as this month end"}>
+                    <DateInput id={fieldId("periodEnd")} value={req.periodEnd} onChange={(e) => set("periodEnd")(e.target.value)} invalid={err("periodEnd")} />
                   </Field>
-                  <Field label="Current fiscal year end" required error={err("fiscalYearEnd")}>
-                    <DateInput value={req.fiscalYearEnd} onChange={(e) => set("fiscalYearEnd")(e.target.value)} invalid={err("fiscalYearEnd")} />
+                  <Field label="Current fiscal year end" required group error={err("fiscalYearEnd")}>
+                    <DateInput id={fieldId("fiscalYearEnd")} aria-label="Current fiscal year end" value={req.fiscalYearEnd} onChange={(e) => set("fiscalYearEnd")(e.target.value)} invalid={err("fiscalYearEnd")} />
+                    <div className="flex flex-wrap gap-1">
+                      {YEAR_ENDS.map((y) => {
+                        const date = nextYearEnd(y.month, y.day, req.periodEnd);
+                        const on = req.fiscalYearEnd === date;
+                        return (
+                          <button
+                            key={y.label}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => {
+                              set("fiscalYearEnd")(date);
+                              touch();
+                            }}
+                            className={
+                              on
+                                ? "h-6 border border-keel bg-keel/10 px-1.5 text-[11px] font-medium text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-keel"
+                                : "h-6 border border-neutral-200 bg-white px-1.5 text-[11px] text-neutral-600 hover:bg-neutral-50 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-keel"
+                            }
+                          >
+                            {y.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </Field>
-                  <Field label="Ledger date"><Select options={["Settlement date", "Trade date"]} /></Field>
-                  <Field label="Holiday schedule" group><LookupField name="" lookup="holiday" lookupLabel="Look up holiday schedule" /></Field>
-                  <Field label="Inception date"><DateInput /></Field>
+                  <Field label="Ledger date" hint="Starts as settlement date"><Select options={["Settlement date", "Trade date"]} /></Field>
+                  <Field label="Holiday schedule" group hint={holiday || undefined}>
+                    <LookupField placeholder="Schedule code" lookup="holiday" lookupLabel="Look up holiday schedule" onPick={(row) => setHoliday(row.name)} />
+                  </Field>
+                  <Field label="Inception date" hint="The accounting basis dates follow this date">
+                    <DateInput value={inception} onChange={(e) => setInception(e.target.value)} />
+                  </Field>
                 </FormGrid>
               </Panel>
 
-              <BasesGrid />
+              <BasesGrid inception={inception} />
 
               <PanelRow>
                 <Panel title="Default methods">
@@ -367,12 +484,25 @@ export function PortfolioSetup({
       <FooterBar
           note={
             missing.length ? (
-              <button type="button" onClick={() => { setTried(true); setSection("detail"); }} className={tried ? "flex max-w-full items-center gap-1.5 text-left text-rose-700 hover:underline" : "flex max-w-full items-center gap-1.5 text-left text-neutral-500 hover:underline"}>
+              <span className={tried ? "flex max-w-full items-center gap-1.5 text-rose-700" : "flex max-w-full items-center gap-1.5 text-neutral-500"}>
                 {tried && <CircleAlert size={14} className="shrink-0" />}
-                <span className="truncate">
-                  {missing.length} required field{missing.length > 1 ? "s" : ""} left: {missing.map((k) => REQUIRED_LABELS[k]).join(", ")}
+                <span className="shrink-0">
+                  {missing.length} required field{missing.length > 1 ? "s" : ""} left:
                 </span>
-              </button>
+                <span className="flex min-w-0 gap-x-2.5 overflow-hidden">
+                  {missing.map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      title={`Go to ${REQUIRED_LABELS[k]}`}
+                      onClick={() => jump(k)}
+                      className="shrink-0 underline decoration-current/40 underline-offset-2 hover:decoration-current focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-keel"
+                    >
+                      {REQUIRED_LABELS[k]}
+                    </button>
+                  ))}
+                </span>
+              </span>
             ) : (
               <span className="flex items-center gap-1.5">
                 <CircleCheck size={14} className="text-keel" /> {saved ? "Saved. You can keep editing." : "All required fields are complete."}
@@ -584,9 +714,11 @@ function PricingSection() {
 type Basis = { basis: string; priority: number };
 const BASES = ["Stat", "GAAP", "Tax", "Fourth"];
 
-/* Bases are processed in the order shown. Move a row to change its priority. */
-function BasesGrid() {
+/* Bases are processed in the order shown. Move a row to change its priority.
+ * A basis starts on the inception date; a date typed in a row is that row's own. */
+function BasesGrid({ inception }: { inception: string }) {
   const [order, setOrder] = useState(BASES);
+  const [own, setOwn] = useState<Record<string, string>>({});
   const data = useMemo(() => order.map((basis, i) => ({ basis, priority: i + 1 })), [order]);
   const columns = useMemo<MRT_ColumnDef<Basis>[]>(() => {
     const move = (i: number, by: number) =>
@@ -596,24 +728,41 @@ function BasesGrid() {
         return next;
       });
     return [
-      { id: "reviewed", header: "Reviewed", size: 100, Cell: ({ row }) => <Checkbox defaultChecked aria-label={`${row.original.basis} reviewed`} /> },
+      { id: "reviewed", header: "Reviewed", size: 100, Cell: ({ row }) => <Checkbox aria-label={`${row.original.basis} reviewed`} /> },
       { accessorKey: "basis", header: "Basis", size: 140 },
       { id: "status", header: "Status", size: 160, Cell: ({ row }) => <Select cell aria-label={`${row.original.basis} status`} options={["Active", "Inactive"]} /> },
-      { id: "init", header: "Initialization date", size: 190, Cell: ({ row }) => <DateInput cell aria-label={`${row.original.basis} initialization date`} /> },
-      { accessorKey: "priority", header: "Priority", size: 90, muiTableHeadCellProps: { align: "right" }, muiTableBodyCellProps: { align: "right" } },
       {
-        id: "move",
-        header: "Move",
-        size: 80,
+        id: "init",
+        header: "Initialization date",
+        size: 190,
+        Cell: ({ row }) => {
+          const basis = row.original.basis;
+          return (
+            <DateInput
+              cell
+              aria-label={`${basis} initialization date`}
+              title={own[basis] || !inception ? undefined : "From the inception date"}
+              value={own[basis] || inception}
+              onChange={(e) => setOwn((cur) => ({ ...cur, [basis]: e.target.value }))}
+              className={own[basis] ? undefined : "text-neutral-500!"}
+            />
+          );
+        },
+      },
+      {
+        id: "priority",
+        header: "Priority",
+        size: 110,
         Cell: ({ row }) => (
-          <div className="flex">
+          <div className="flex items-center">
+            <span className="w-5 tabular-nums">{row.original.priority}</span>
             <IconButton label={`Move ${row.original.basis} up`} disabled={row.index === 0} onClick={() => move(row.index, -1)}><ArrowUp size={14} /></IconButton>
             <IconButton label={`Move ${row.original.basis} down`} disabled={row.index === BASES.length - 1} onClick={() => move(row.index, 1)}><ArrowDown size={14} /></IconButton>
           </div>
         ),
       },
     ];
-  }, []);
+  }, [inception, own]);
   return <SubGrid title="Accounting basis" actions={<Button size="sm" disabled>Basis detail</Button>} columns={columns} data={data} getRowId={(r) => r.basis} />;
 }
 
