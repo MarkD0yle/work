@@ -91,6 +91,9 @@ function one(t: Transaction, rows: Transaction[], notes: Note[], m: Memory): Omi
   const waiting = m.asked.includes(t.ta) && !reply;
   const anyway = posted ? ({ kind: "fine", label: "It is fine" } as const) : ({ kind: "post", label: "Post anyway" } as const);
 
+  /* A person has said it is fine, knowing what Keel and anyone asked had said. */
+  if (m.fine.includes(t.ta) && posted) return null;
+
   /* Someone has answered, so the answer decides. */
   if (reply && !reply.right) {
     const said: Check = { source: reply.who, found: `“${reply.says}”` };
@@ -120,15 +123,14 @@ function one(t: Transaction, rows: Transaction[], notes: Note[], m: Memory): Omi
     };
   }
 
-  if (m.fine.includes(t.ta) && posted) return null;
-
   const slip = slipped(t, rows);
   if (slip?.times) {
+    const places = ["one place", "two places", "three places"][Math.round(Math.abs(Math.log10(slip.times))) - 1];
     const right = cash(t.settleCash * slip.times);
     const at = money(slip.now * slip.times);
     return {
       tone: "fix", cell: `Price ${money(slip.now)}, last was ${money(slip.then)}`, title: `Correct ${phrase(t)}`,
-      why: `The price is ${money(slip.now)}. The last trade, ${slip.last.ta}, was at ${money(slip.then)}. Move the decimal point one place and it is ${at}, so it looks like a typing slip.`,
+      why: `The price is ${money(slip.now)}. The last trade, ${slip.last.ta}, was at ${money(slip.then)}. Move the decimal point ${places} and it is ${at}, so it looks like a typing slip.`,
       checks: [{ source: "Ledger", found: `${pricedBefore(t, rows).length} earlier ${t.secId} trades, at ${pricedBefore(t, rows).map((o) => money(priceOf(o)!)).join(", ")}.` }, bank],
       doubt: "A price that really did fall that far in a few days.",
       act: { kind: "correct", label: "Fill in and check" }, alt: anyway,
