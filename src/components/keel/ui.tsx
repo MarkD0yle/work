@@ -418,9 +418,9 @@ export function FilterChip({ label, value, onClick }: { label: string; value: st
 /* ── Feedback and overlays ────────────────────────────────────────── */
 
 /** Reports what the user just did, with Undo where it can be undone. The shell shows one at a time. */
-export function Toast({ children, onUndo }: { children: ReactNode; onUndo?: () => void }) {
+export function Toast({ children, onUndo, raised }: { children: ReactNode; onUndo?: () => void; /** Sits higher, clear of a bar at the foot of the work panel. */ raised?: boolean }) {
   return (
-    <div role="status" className="keel-ink k-rise fixed bottom-6 left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/30">
+    <div role="status" className={clsx("keel-ink k-rise fixed left-1/2 z-[95] flex min-h-11 w-[360px] -translate-x-1/2 items-center gap-3 border border-neutral-200 bg-white py-2 pr-2 pl-3 text-[13px] text-neutral-900 shadow-2xl shadow-black/30", raised ? "bottom-24" : "bottom-6")}>
       <CircleCheck size={16} className="shrink-0 text-keel" />
       <span className="flex-1">{children}</span>
       {onUndo && (

@@ -14,12 +14,13 @@
 
 import { CircleAlert, CircleCheck, Pause, Pencil, Printer, Save } from "lucide-react";
 import type { MRT_ColumnDef } from "material-react-table";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useAssist } from "../assist";
 import { useEdit } from "../useEdit";
 import { securityInfo } from "../data";
 import { Checkbox, ControlRow, DateInput, Field, LookupField, NumberInput, Select, TextInput } from "../form";
 import {
-  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, SectionList, SectionPane, DiscardDialog, EditTag,
+  FooterBar, FormGrid, Panel, PanelNote, PanelRow, RecordBody, RecordColumns, RecordHeader, RecordScreen, MessageBar, SectionList, SectionPane, DiscardDialog, EditTag,
   type SectionItem,
 } from "../record";
 import { EditableGrid, SubGrid } from "../SubGrid";
@@ -68,7 +69,39 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
   /* The two figures a transaction cannot be saved without. */
   const [unitsText, setUnitsText] = useState("");
   const [principalText, setPrincipalText] = useState("");
+  const [cashText, setCashText] = useState("");
   const [tried, setTried] = useState(false);
+
+  /* An assistant can open the record with corrected figures filled in. They are
+   * still the person's to check, change and save. */
+  const assistant = useAssist();
+  const fill = row && assistant?.assist.fillFor(row.ta, assistant.found);
+  const correcting = !!row && assistant?.host.correcting === row.ta;
+  const [started, setStarted] = useState(false);
+  if (correcting !== started) {
+    setStarted(correcting);
+    if (correcting && row) {
+      const v = { ...row, ...fill?.values };
+      setUnitsText(String(v.units));
+      setPrincipalText(v.principal.toFixed(2));
+      setCashText(v.settleCash.toFixed(2));
+      setTried(false);
+      setSection("trade");
+      edit.start();
+      edit.touch();
+    }
+  }
+  const took = assistant?.host.correct;
+  useEffect(() => {
+    if (correcting) took?.(null);
+  });
+  const report = assistant?.host.onEditing;
+  const ta = row?.ta;
+  useEffect(() => {
+    if (ta === undefined || !report) return;
+    report(ta, editing);
+    return () => report(ta, false);
+  }, [ta, editing, report]);
 
   if (!row)
     return (
@@ -90,6 +123,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
   const modify = () => {
     setUnitsText(String(row.units));
     setPrincipalText(row.principal.toFixed(2));
+    setCashText(row.settleCash.toFixed(2));
     setTried(false);
     edit.start();
   };
@@ -100,9 +134,38 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
       return;
     }
     edit.saved();
+    const read = (text: string, was: number) => {
+      const n = Number(text.replace(/,/g, ""));
+      return Number.isFinite(n) ? n : was;
+    };
+    const values = { units: read(unitsText, row.units), principal: read(principalText, row.principal), settleCash: read(cashText, row.settleCash) };
+    if (assistant && (values.units !== row.units || values.principal !== row.principal || values.settleCash !== row.settleCash)) return assistant.host.update(row.ta, values);
     onNotify(`Transaction ${row.ta} saved`);
   };
   const outside = (what: string) => onNotify(`${what} is not part of the prototype`);
+
+  /** Under a figure: what the assistant suggests, or what was there before it was taken. */
+  const suggest = (key: "units" | "principal" | "settleCash", text: string, put: (v: string) => void): ReactNode => {
+    const to = fill?.values[key];
+    if (to === undefined) return undefined;
+    const show = (v: number) => (key === "units" ? String(v) : v.toFixed(2));
+    const taken = text === show(to);
+    return (
+      <span className="text-neutral-600">
+        {taken ? `Was ${money(row[key])}. ` : `Keel suggests ${money(to)}. `}
+        <button
+          type="button"
+          onClick={() => {
+            put(show(taken ? row[key] : to));
+            edit.touch();
+          }}
+          className="font-medium text-keel underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-keel"
+        >
+          {taken ? "Put it back" : "Use it"}
+        </button>
+      </span>
+    );
+  };
 
   const sections = SECTIONS.map((s) => ({
     ...s,
@@ -154,6 +217,12 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
         }
       />
 
+      {editing && fill && (
+        <MessageBar>
+          Keel suggests a correction: {fill.source}. Nothing changes until you save, and the transaction then needs posting again.
+        </MessageBar>
+      )}
+
       <RecordColumns>
         <SectionList label="Transaction sections" sections={sections} current={section} onSelect={setSection} />
         <RecordBody>
@@ -165,6 +234,9 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
               principalText={principalText}
               onUnits={setUnitsText}
               onPrincipal={setPrincipalText}
+              cashText={cashText}
+              onCash={setCashText}
+              hints={{ units: suggest("units", unitsText, setUnitsText), principal: suggest("principal", principalText, setPrincipalText), settleCash: suggest("settleCash", cashText, setCashText) }}
               tried={tried}
             />
           </SectionPane>
@@ -204,7 +276,7 @@ export function TransactionRecord({ row, onPost, onNotify, onClose }: Props) {
           }
         >
           <Button onClick={edit.cancel}>Cancel</Button>
-          <Button variant="primary" icon={<Save size={14} />} onClick={save}>Save changes</Button>
+          <Button id={`save-${row.ta}`} variant="primary" icon={<Save size={14} />} onClick={save}>Save changes</Button>
         </FooterBar>
       )}
     </RecordScreen>
@@ -220,7 +292,7 @@ const FX_COLUMNS: MRT_ColumnDef<FxRow>[] = [
 ];
 
 function TradeSection({
-  row, e, unitsText, principalText, onUnits, onPrincipal, tried,
+  row, e, unitsText, principalText, cashText, onUnits, onPrincipal, onCash, hints, tried,
 }: {
   row: Transaction;
   e: boolean;
@@ -228,6 +300,9 @@ function TradeSection({
   principalText: string;
   onUnits: (v: string) => void;
   onPrincipal: (v: string) => void;
+  cashText: string;
+  onCash: (v: string) => void;
+  hints: Record<"units" | "principal" | "settleCash", ReactNode>;
   tried: boolean;
 }) {
   const ccy = securityInfo(row.secId).currency;
@@ -266,21 +341,22 @@ function TradeSection({
       <PanelRow>
         <Panel title="Amounts">
           <FormGrid two>
-            <Field label="Units" required value={units(row.units)} editing={e} error={noUnits}>
+            <Field label="Units" required value={units(row.units)} editing={e} error={noUnits} hint={hints.units}>
               <NumberInput value={unitsText} onChange={(ev) => onUnits(ev.target.value)} invalid={noUnits} />
             </Field>
             <Field label="Price" value={price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })} editing={e}>
-              <NumberInput defaultValue={price.toFixed(6)} />
+              {/* While a correction is suggested, the price follows the amounts. */}
+              <NumberInput key={hints.principal ? `${unitsText} ${principalText}` : undefined} defaultValue={(hints.principal ? Number(principalText) / Number(unitsText) || 0 : price).toFixed(6)} />
             </Field>
-            <Field label="Principal" required value={money(row.principal)} editing={e} error={noPrincipal}>
+            <Field label="Principal" required value={money(row.principal)} editing={e} error={noPrincipal} hint={hints.principal}>
               <NumberInput value={principalText} onChange={(ev) => onPrincipal(ev.target.value)} invalid={noPrincipal} />
             </Field>
             <Field label="Commission" value={money(0)} editing={e}><NumberInput defaultValue="0.00" /></Field>
             <Field label="Fees" value={money(0)} hint="Set in Fee detail" />
             <Field label="Accrued income" value={money(accrued)} editing={e}><NumberInput defaultValue={accrued.toFixed(2)} /></Field>
             <Field label="Cash" value={`${money(row.settleCash)} ${ccy}`} />
-            <Field label="Settlement cash" required value={`${money(row.settleCash)} ${ccy}`} editing={e}>
-              <NumberInput defaultValue={row.settleCash.toFixed(2)} />
+            <Field label="Settlement cash" required value={`${money(row.settleCash)} ${ccy}`} editing={e} hint={hints.settleCash}>
+              <NumberInput value={cashText} onChange={(ev) => onCash(ev.target.value)} />
             </Field>
             <Field label={`FX rate ${ccy}/${ccy}`} value={row.fxRate.toFixed(6)} editing={e}><NumberInput defaultValue={row.fxRate.toFixed(6)} /></Field>
             <Field label="Dividend" group value="Not ex-dividend" editing={e}>

@@ -45,7 +45,7 @@ export function Field({
   editing?: boolean;
   /** True for "<label> is required", or the message to show. */
   error?: boolean | string;
-  hint?: string;
+  hint?: ReactNode;
   mono?: boolean;
   /** Spans two columns of the form grid. */
   wide?: boolean;

@@ -5,6 +5,8 @@
 import { ThemeProvider } from "@mui/material/styles";
 import clsx from "clsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type UIEvent } from "react";
+import { navigateToPage } from "../../lib/navigation";
+import { AssistContext, type Assist, type AssistHost } from "./assist";
 import { deleteGrid, deleteScreenLayout, useSaved } from "./gridStore";
 import { inView, NOTES_SAMPLE, securityInfo, TRANSACTIONS, VIEW_TOTALS } from "./data";
 import { PORTFOLIOS } from "./lookupData";
@@ -21,7 +23,7 @@ import { SecurityBar } from "./SecurityBar";
 import { SCREENS } from "./screens";
 import { SidePanel, type Peek } from "./SidePanel";
 import { StatusBar, type GridCount } from "./StatusBar";
-import { Toast } from "./ui";
+import { Button, Toast } from "./ui";
 import { SectionSlotContext } from "./sectionSlot";
 import { FAVOURITE_PINS, SPACES, spaceStart, type Space } from "./spaceData";
 import { PinnedList, SpaceDots, SpaceSwitcher } from "./Spaces";
@@ -88,13 +90,20 @@ const RIBBON_MODE_KEY = "keel.ribbon";
 
 type ToastState = { msg: string; undo?: () => void } | null;
 
-export default function KeelShell() {
+/** `assist` adds an assistant to the screens (Keel Next). Without one Keel is as it always was. */
+export default function KeelShell({ assist }: { assist?: Assist }) {
   const { state, dispatch, open: openTab, focusedId: focusedTabId } = useWorkspace(() => initialWorkspace(isPerSecurity(initialNavMode())));
   const [rows, setRows] = useState<Transaction[]>(TRANSACTIONS);
   const [selection, setSelection] = useState<Record<string, Transaction[]>>({});
   const [notes, setNotes] = useState<Record<number, Note[]>>(NOTES_SAMPLE);
   /** Which transaction's notes are open, per grid tab. */
   const [notesOpen, setNotesOpen] = useState<Record<string, number | null>>({});
+  /* With an assistant: the row whose finding is open, and the record to open for correction. */
+  const found = useMemo(() => assist?.read(rows, notes) ?? new Map(), [assist, rows, notes]);
+  const [findingRow, setFindingRow] = useState<number | null>(null);
+  const [correcting, setCorrecting] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number[]>([]);
+  const onEditing = useCallback((ta: number, on: boolean) => setEditing((l) => (l.includes(ta) === on ? l : on ? [...l, ta] : l.filter((x) => x !== ta))), []);
   const [ribbonTab, setRibbonTab] = useState<string>(RIBBON_CONTEXT_KEY);
   const [ribbonCollapsed, setRibbonCollapsed] = useState(false);
   const [ribbonMode, setRibbonModeRaw] = useState<RibbonMode>(() => {
@@ -351,8 +360,25 @@ export default function KeelShell() {
     },
     [rows, notify],
   );
-  const post = useCallback((t: Transaction[]) => setStatus(t, ["Not Posted"], "Posted", "posted"), [setStatus]);
-  const remove = useCallback((t: Transaction[]) => setStatus(t, ["Posted", "Not Posted"], "Deleted", "deleted"), [setStatus]);
+  const post = useCallback(
+    (t: Transaction[]) => {
+      const due = t.filter((r) => r.status === "Not Posted");
+      /* Posted together, rows the assistant has a question about are left out. One row on its own is the person's call. */
+      const held = due.length > 1 ? due.filter((r) => found.has(r.ta) && found.get(r.ta)!.tone !== "ready") : [];
+      const go = due.filter((r) => !held.includes(r));
+      setStatus(go, ["Not Posted"], "Posted", held.length ? `posted. ${held.length} left out, because they need a look first` : "posted");
+      if (!go.length && held.length) notify(`Nothing posted. All ${held.length} need a look first`);
+      if (go.length) assist?.onDone("post", go.map((r) => r.ta));
+    },
+    [setStatus, found, notify, assist],
+  );
+  const remove = useCallback(
+    (t: Transaction[]) => {
+      setStatus(t, ["Posted", "Not Posted"], "Deleted", "deleted");
+      assist?.onDone("delete", t.map((r) => r.ta));
+    },
+    [setStatus, assist],
+  );
   const reverse = useCallback(
     (t: Transaction[]) => {
       const n = t.filter((r) => r.status === "Posted").length;
@@ -401,9 +427,61 @@ export default function KeelShell() {
   const newPortfolio = () => openBase({ kind: "portfolio", title: TITLES.portfolio });
   const openPortfolio = (code: string) => openBase({ kind: "portfolio", code, title: `Portfolio ${code}` });
 
+  /* ── Assistant ────────────────────────────────────────────────────── */
+
+  const newTransaction = () => openBase({ kind: "ta", title: "New transaction" });
+  /** A finding takes the place beside the grid that notes and previews use. */
+  const openFinding = (ta: number | null) => {
+    if (ta !== null) {
+      closePeek();
+      setNotesOpen({});
+    }
+    setFindingRow(ta);
+  };
+  const host: AssistHost = {
+    rows,
+    notes,
+    focused,
+    selection: focusedSelection,
+    openRow: activeTab?.kind === "grid" ? findingRow : null,
+    setOpenRow: openFinding,
+    show: (ta) => {
+      const grid = activeTab?.kind === "grid" && rows.filter(inView(activeTab.grid)).some((r) => r.ta === ta);
+      if (!grid) openGrid("Trade blotter");
+      openFinding(ta);
+    },
+    editing,
+    onEditing,
+    correcting,
+    correct: (ta) => {
+      setCorrecting(ta);
+      if (ta !== null) openTa(ta);
+    },
+    post,
+    remove,
+    update: (ta, values) => {
+      const before = rows;
+      setRows((rs) => rs.map((r) => (r.ta === ta ? { ...r, ...values, status: "Not Posted" } : r)));
+      notify(`${ta} corrected. It needs posting again`, () => setRows(before));
+      assist?.onDone("correct", [ta]);
+    },
+    add: (row) => {
+      setRows((rs) => [row, ...rs]);
+      notify(`Transaction ${row.ta} entered`, () => setRows((rs) => rs.filter((r) => r.ta !== row.ta)));
+      assist?.onDone("create", [row.ta]);
+    },
+    addNote: (ta, n) => setNotes((all) => ({ ...all, [ta]: [...(all[ta] ?? []), { ...n, id: `n-${Date.now()}`, at: "Just now" }] })),
+    openTa,
+    openFor,
+    newTransaction,
+    notify,
+  };
+
   const onCommand = (id: string) => {
     const sec = targetSec;
     switch (id) {
+      case "new-security-ta":
+        return assist ? newTransaction() : notify("This command is not part of the prototype");
       case "new-portfolio":
         return newPortfolio();
       case "view-portfolio": {
@@ -585,7 +663,8 @@ export default function KeelShell() {
             status={layout && sync.status ? { value: sharedStatus, onChange: setSharedStatus } : undefined}
             onListed={previews || linkedTabs.length ? onListed : undefined}
             isCurrent={(r) => (!previews ? linkedTabs.some((t) => t.secId === r.secId) : peekOn && !!peek && (peek.ta === null ? r.secId === peek.secId : r.ta === peek.ta))}
-            onRow={(r) => !previews ? dispatch({ type: "retarget", secId: r.secId }) : showPeek({ secId: r.secId, kind: peek?.kind ?? "detail", ta: r.ta })}
+            onNewTransaction={assist && newTransaction}
+            onRow={(r) => host.openRow !== null ? openFinding(r.ta) : !previews ? dispatch({ type: "retarget", secId: r.secId }) : showPeek({ secId: r.secId, kind: peek?.kind ?? "detail", ta: r.ta })}
             notes={{
               byTa: notes,
               openTa: notesOpen[tab.id] ?? null,
@@ -602,6 +681,7 @@ export default function KeelShell() {
       case "history":
         return <TransactionHistory secId={tab.secId!} />;
       case "ta":
+        if (assist && tab.ta === undefined) return <assist.NewTransaction onClose={() => dispatch({ type: "close", id: tab.id })} />;
         return (
           <TransactionRecord
             row={rows.find((r) => r.ta === tab.ta)}
@@ -670,7 +750,7 @@ export default function KeelShell() {
     ? { root: layout.root, panes: Object.fromEntries(leaves(layout.root).flatMap((p) => { const t = tabById(p.tabId); return t?.kind === "grid" && t.grid ? [[t.grid, p.id]] : []; })) }
     : undefined;
 
-  return (
+  const frame = (
     <ThemeProvider theme={muiTheme}>
       {/* The frame: canvas, borderless sidebar and ribbon, and one work panel lifted off it. */}
       <div className={clsx("keel flex h-full bg-(--k-canvas) text-neutral-900", surface.frame)}>
@@ -726,7 +806,7 @@ export default function KeelShell() {
           onMode={setRibbonMode}
           context={focused?.kind}
           contextClass={targetSec ? securityInfo(targetSec).assetClass : undefined}
-          contextHint={compare ? `${compare.secIds.length} securities` : focused?.kind === "ta" ? String(focused.ta) : (focused?.code ?? focused?.secId)}
+          contextHint={compare ? `${compare.secIds.length} securities` : focused?.kind === "ta" ? String(focused.ta ?? "New") : (focused?.code ?? focused?.secId)}
           selected={ribbonTab}
           onSelect={setRibbonTab}
           collapsed={ribbonCollapsed}
@@ -736,7 +816,19 @@ export default function KeelShell() {
           onToggle={(id) => setToggles((t) => ({ ...t, [id]: !t[id] }))}
           onCommand={onCommand}
           inset={sidebarCollapsed}
-          trailing={<NavSwitch mode={navMode} onMode={setNavMode} />}
+          trailing={
+            <>
+              <Button
+                size="sm"
+                className="-mr-0.5 px-1.5!"
+                title={assist ? "Open Keel without the assistant" : "Open Keel with an assistant in it"}
+                onClick={() => navigateToPage(assist ? "keel" : "keel-next")}
+              >
+                {assist ? "Keel" : "Keel Next"}
+              </Button>
+              <NavSwitch mode={navMode} onMode={setNavMode} />
+            </>
+          }
         />
 
           <main className={clsx("flex min-h-0 min-w-0 flex-1 flex-col border border-neutral-200 bg-white text-neutral-900 shadow-(--k-lift)", surface.work)}>
@@ -890,6 +982,7 @@ export default function KeelShell() {
                 />
               )}
             </div>
+            {assist && <assist.NextBar />}
             <StatusBar count={countedGrid && counts[countedGrid.id]} />
           </main>
         </div>
@@ -899,6 +992,7 @@ export default function KeelShell() {
 
         {toast && (
           <Toast
+            raised={!!assist}
             onUndo={
               toast.undo &&
               (() => {
@@ -913,11 +1007,12 @@ export default function KeelShell() {
       </div>
     </ThemeProvider>
   );
+  return assist ? <AssistContext value={{ assist, host, found }}>{frame}</AssistContext> : frame;
 }
 
 /* Gives each grid tab a stable selection callback. */
 function GridTab({
-  tab, rows, onSavedAs, setSelection, onOpen, onOpenTa, onOpenPortfolio, onCount, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status,
+  tab, rows, onSavedAs, setSelection, onOpen, onOpenTa, onOpenPortfolio, onCount, onPost, onReverse, onDelete, onNotify, notes, onListed, isCurrent, onRow, onCompare, status, onNewTransaction,
 }: {
   tab: Tab;
   rows: Transaction[];
@@ -937,6 +1032,7 @@ function GridTab({
   isCurrent: GridPreview["isCurrent"];
   onRow: GridPreview["onRow"];
   onCompare?: (secIds: string[]) => void;
+  onNewTransaction?: () => void;
   status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
   const onSelectionChange = useCallback((sel: Transaction[]) => setSelection((s) => ({ ...s, [tab.id]: sel })), [setSelection, tab.id]);
@@ -962,6 +1058,7 @@ function GridTab({
       onNotify={onNotify}
       notes={notes}
       onCompare={onCompare}
+      onNewTransaction={onNewTransaction}
       status={status}
       preview={onListed && { onListed: (r) => onListed(tab.id, r), isCurrent, onRow }}
     />

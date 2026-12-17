@@ -11,6 +11,7 @@
 import clsx from "clsx";
 import { ArrowUpRight, CircleCheck, ScanSearch, Search, Star, Table2 } from "lucide-react";
 import { useMemo } from "react";
+import { useAssist } from "../assist";
 import { FAVOURITES } from "../data";
 import { closeState, compact } from "../tokens";
 import type { Transaction, ViewKind } from "../types";
@@ -33,6 +34,10 @@ export function StartView({
 }) {
   const close = useMemo(() => closeState(rows), [rows]);
   const n = close.waiting.length;
+  /* With an assistant, only the rows it has cleared are offered together. */
+  const assistant = useAssist();
+  const isReady = (r: Transaction) => !assistant || assistant.found.get(r.ta)?.tone === "ready";
+  const ready = close.waiting.filter(isReady);
 
   /* Waiting items by portfolio, largest first. */
   const byPortfolio = useMemo(() => {
@@ -81,9 +86,9 @@ export function StartView({
             </h1>
           </div>
           <div className="flex shrink-0 items-center gap-2 pb-1.5">
-            {n > 0 && (
-              <Button variant="primary" className="h-10 px-4" icon={<CircleCheck size={15} />} onClick={() => onPost(close.waiting)}>
-                Post all {n}
+            {ready.length > 0 && (
+              <Button variant="primary" className="h-10 px-4" icon={<CircleCheck size={15} />} onClick={() => onPost(ready)}>
+                {ready.length === n ? `Post all ${n}` : `Post the ${ready.length} ready`}
               </Button>
             )}
             <Button className="h-10 px-4" onClick={() => onOpenGrid(n ? "Unposted items" : "Trade blotter")}>
@@ -129,9 +134,15 @@ export function StartView({
                     </button>
                     <Num v={r.principal} className="w-32 shrink-0 text-right text-[12px] group-focus-within:hidden group-hover:hidden" />
                     <span className="hidden w-32 shrink-0 justify-end group-focus-within:flex group-hover:flex">
-                      <Button size="sm" variant="primary" icon={<CircleCheck size={13} />} onClick={() => onPost([r])}>
-                        Post
-                      </Button>
+                      {isReady(r) ? (
+                        <Button size="sm" variant="primary" icon={<CircleCheck size={13} />} onClick={() => onPost([r])}>
+                          Post
+                        </Button>
+                      ) : (
+                        <Button size="sm" onClick={() => assistant?.host.show(r.ta)}>
+                          Review
+                        </Button>
+                      )}
                     </span>
                   </li>
                 ))}

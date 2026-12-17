@@ -31,9 +31,10 @@ import {
 } from "lucide-react";
 import {
   MaterialReactTable, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
-  useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
+  useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_RowVirtualizer, type MRT_TableInstance,
 } from "material-react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useAssist, type AssistTone } from "../assist";
 import { ColumnChooser } from "../ColumnChooser";
 import { GRID_GROUPS, SHARED_GRIDS, SYSTEM_GRIDS } from "../data";
 import { columnsKey, DEFAULT_GRID, FOLDERS, gridKey, isEditable, saveGrid, useSaved, type ColumnState, type GridState } from "../gridStore";
@@ -85,6 +86,7 @@ export function TransactionsGrid({
   preview,
   onCompare,
   status,
+  onNewTransaction,
 }: {
   title: string;
   /** The grid's name in My grids (or Shared, System): what it opens as and saves to. */
@@ -109,6 +111,8 @@ export function TransactionsGrid({
   preview?: GridPreview;
   /** Compare the securities on the ticked rows. Workbook layout only. */
   onCompare?: (secIds: string[]) => void;
+  /** Starts a new transaction. Only where there is a form for one (Keel Next). */
+  onNewTransaction?: () => void;
   /** Status filter shared with the other tables in a layout. */
   status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
@@ -147,6 +151,22 @@ export function TransactionsGrid({
     if (notes.openTa !== null) setSide(null);
   }
 
+  /* With an assistant: its notes get a column, and one can be open beside the table. */
+  const assistant = useAssist();
+  const found = assistant?.found;
+  const openRow = assistant?.host.openRow ?? null;
+  const findingTxn = openRow === null ? undefined : rows.find((r) => r.ta === openRow);
+  const [tone, setTone] = useState<AssistTone | null>(null);
+  const [lastOpenRow, setLastOpenRow] = useState(openRow);
+  if (lastOpenRow !== openRow) {
+    setLastOpenRow(openRow);
+    if (openRow !== null) {
+      setSide(null);
+      /* The row must be in the list it is open beside. */
+      if (tone && found?.get(openRow)?.tone !== tone) setTone(null);
+    }
+  }
+
   /* Advanced filter: applied before the status pills, so their counts are of the rows it leaves. */
   const [query, setQuery] = useState<Group | null>(opening.query);
   const queryFields = useMemo(() => transactionFields(rows), [rows]);
@@ -161,8 +181,12 @@ export function TransactionsGrid({
 
   const byStatus = useMemo(() => (filter === "all" ? rows : rows.filter((r) => r.status === filter)), [rows, filter]);
   // A new array when notes change, so the Notes column recounts (the table caches cell values per data set).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const data = useMemo(() => (filter === "all" ? [...queried] : queried.filter((r) => r.status === filter)), [queried, filter, byTa]);
+   
+  const data = useMemo(
+    () => queried.filter((r) => (filter === "all" || r.status === filter) && (!tone || found?.get(r.ta)?.tone === tone)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queried, filter, byTa, found, tone],
+  );
   const selected = useMemo(() => rows.filter((r) => rowSelection[String(r.ta)]), [rows, rowSelection]);
 
   const close = useMemo(() => closeState(rows), [rows]);
@@ -177,6 +201,10 @@ export function TransactionsGrid({
     setRowSelection({});
     if (!left && filter === "Not Posted") setFilter("all");
   };
+
+  /* Ticked rows Post acts on. Several at once leave out any the assistant has a question about. */
+  const unposted = selected.filter((r) => r.status === "Not Posted");
+  const postable = unposted.length > 1 && found ? unposted.filter((r) => found.get(r.ta)?.tone === "ready") : unposted;
 
   const selectedSecs = useMemo(() => [...new Set(selected.map((r) => r.secId))], [selected]);
 
@@ -229,6 +257,19 @@ export function TransactionsGrid({
           ) : null;
         },
       },
+      ...(assistant
+        ? [
+            {
+              id: "keel",
+              header: "Keel's note",
+              size: 250,
+              /* Sorts by how pressing the note is. */
+              accessorFn: (r: Transaction) => ["fix", "ask", "ready", undefined].indexOf(assistant.found.get(r.ta)?.tone),
+              enableColumnFilter: false,
+              Cell: ({ row }: { row: { original: Transaction } }) => <assistant.assist.Cell ta={row.original.ta} />,
+            },
+          ]
+        : []),
       { accessorKey: "portfolio", header: "Portfolio", size: 104 },
       { accessorKey: "toPortfolio", header: "To portfolio", size: 104, Cell: ({ cell }) => cell.getValue<string>() || <span className="text-neutral-300">—</span> },
       {
@@ -255,11 +296,14 @@ export function TransactionsGrid({
       { accessorKey: "settleDate", header: "Settle date", size: 104 },
       ...numberCols,
     ],
-    [onOpen, byTa, openNotes],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onOpen, byTa, openNotes, found],
   );
 
+  const virtual = useRef<MRT_RowVirtualizer<HTMLDivElement, HTMLTableRowElement>>(null);
   const table = useMaterialReactTable<Transaction>({
     ...mrtDefaults<Transaction>(),
+    rowVirtualizerInstanceRef: virtual,
     columns,
     data,
     getRowId: (r) => String(r.ta),
@@ -274,6 +318,7 @@ export function TransactionsGrid({
               table.resetGlobalFilter(true);
               setFilter("all");
               setQuery(null);
+              setTone(null);
             }}
           >
             Clear search and filters
@@ -320,7 +365,7 @@ export function TransactionsGrid({
       sx: {
         cursor: preview ? "pointer" : "default",
         height: 34,
-        ...(preview?.isCurrent(row.original) && { "& td": { backgroundColor: "var(--color-neutral-200) !important" } }),
+        ...((findingTxn ? row.original.ta === findingTxn.ta : preview?.isCurrent(row.original)) && { "& td": { backgroundColor: "var(--color-neutral-200) !important" } }),
         ...(row.original.status === "Deleted" && { "& td": { color: "var(--color-neutral-400)" } }),
       },
     }),
@@ -479,6 +524,13 @@ export function TransactionsGrid({
 
   useEffect(() => preview?.onListed(table.getRowModel().rows.map((r) => r.original)));
 
+  /* A finding opened from elsewhere brings its row into view. */
+  useEffect(() => {
+    if (openRow === null) return;
+    const i = table.getRowModel().rows.findIndex((r) => r.original.ta === openRow);
+    if (i >= 0) virtual.current?.scrollToIndex(i, { align: "center" });
+  }, [openRow, table]);
+
   const now = capture(table, filter, query, store.columnLayouts);
   const edited = gridKey(now) !== gridKey(baseline);
   const label = (id: string) => {
@@ -514,7 +566,7 @@ export function TransactionsGrid({
     { label: "View block", icon: <Layers size={14} />, disabled: true },
     { kind: "separator" },
     { label: "Review status", icon: <Eye size={14} />, items: ["Reviewed", "Not reviewed", "Needs attention"].map((label) => ({ label, onSelect: off })) },
-    { label: "New transaction", icon: <FilePlus2 size={14} />, items: NEW_TRANSACTION.map((label) => ({ label, onSelect: off })) },
+    { label: "New transaction", icon: <FilePlus2 size={14} />, items: NEW_TRANSACTION.map((label) => ({ label, onSelect: label === "Security" && onNewTransaction ? onNewTransaction : off })) },
     { kind: "separator" },
     { label: "View security master", icon: <FileSearch size={14} />, onSelect: () => onOpen("smf", r.secId) },
     { label: "View issuer", icon: <Building2 size={14} />, onSelect: off },
@@ -527,6 +579,7 @@ export function TransactionsGrid({
     { label: "Consolidated transaction history", icon: <History size={14} />, onSelect: off },
     { label: "Detail analysis", icon: <ScanSearch size={14} />, onSelect: () => onOpen("detail", r.secId) },
     { label: "Notes", icon: <StickyNote size={14} />, onSelect: () => openNotes(r.ta) },
+    ...(assistant ? [{ label: "What Keel found", icon: <ListChecks size={14} />, onSelect: () => assistant.host.setOpenRow(r.ta) }] : []),
     { kind: "separator" },
     { label: "Print", icon: <Printer size={14} />, onSelect: () => onNotify("Print is not part of the prototype") },
     { label: "Export", icon: <Download size={14} />, onSelect: () => onNotify(`${exportCsv(title, [r])} row exported to CSV`) },
@@ -604,6 +657,17 @@ export function TransactionsGrid({
           More rows match than can be shown: {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")}. Filter or search to narrow the list.
         </MessageBar>
       )}
+      {assistant && (
+        <assistant.assist.Strip
+          rows={rows}
+          tone={tone}
+          onTone={(t) => {
+            setTone(t);
+            if (t) setFilter("all");
+          }}
+          onTick={(tas) => setRowSelection(Object.fromEntries(tas.map((ta) => [String(ta), true])))}
+        />
+      )}
       <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 group-data-paned/pane:@max-5xl:[&_.MuiTextField-root]:!w-[132px] [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
           <MaterialReactTable table={table} />
@@ -612,6 +676,8 @@ export function TransactionsGrid({
           <ColumnChooser key={String(saveColumns)} table={table} saveFirst={saveColumns} onNotify={onNotify} onClose={() => setSide(null)} />
         ) : side === "query" ? (
           <QueryBuilder<Transaction> fields={queryFields} rows={byStatus} value={query} onApply={setQuery} onClose={() => setSide(null)} />
+        ) : assistant && findingTxn && !notesTxn ? (
+          <assistant.assist.Panel row={findingTxn} />
         ) : notesTxn && (
           <NotesPanel
             txn={notesTxn}
@@ -626,8 +692,8 @@ export function TransactionsGrid({
       {/* Actions appear where the eye already is, and only while rows are ticked. */}
       {selected.length > 0 && (
         <SelectionBar count={selected.length} detail={compact(selected.reduce((a, r) => a + r.principal, 0))} onClear={() => setRowSelection({})}>
-          <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={postSelected}>
-            Post {selected.filter((r) => r.status === "Not Posted").length || ""}
+          <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!postable.length} title={postable.length < unposted.length ? `${unposted.length - postable.length} of the ticked rows need a look first` : undefined} onClick={postSelected}>
+            Post {postable.length || ""}{postable.length < unposted.length && " ready"}
           </Button>
           {onCompare && selectedSecs.length >= 2 && (
             <Button

@@ -634,6 +634,12 @@ export const GALLERY_META: Record<string, GalleryMeta> = {
     tags: ["dashboard", "esg", "climate", "emissions"],
     motif: "treemap",
   },
+  "keel-next": {
+    description:
+      "Keel with AI in the work: notes on blotter rows, forms filled from a confirmation or earlier trades, and the next step suggested at the foot of the screen.",
+    tags: ["operations", "accounting", "ai-first", "blotter"],
+    motif: "panel",
+  },
   ledgerline: {
     description:
       "Ledgerline investment accounting workbench: transaction blotter, bulk actions as jobs, period close, exceptions, approvals and price review, on a mock engine that runs in the browser.",
