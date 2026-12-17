@@ -50,8 +50,8 @@ export default function KeelAssist() {
     timers.current.push(
       window.setTimeout(() => {
         const reply = replyFor(row, to);
-        /* A row that is right as posted needs nothing more. */
-        setMemory((m) => ({ ...m, replies: { ...m.replies, [ta]: reply }, fine: reply.right && row.status === "Posted" ? [...m.fine, ta] : m.fine }));
+        /* A row that is right as posted needs nothing more. An answer that it is wrong is news, so it is raised even if the row was called fine before. */
+        setMemory((m) => ({ ...m, replies: { ...m.replies, [ta]: reply }, fine: !reply.right ? without(m.fine, [ta]) : row.status === "Posted" ? [...m.fine, ta] : m.fine }));
         host.addNote(ta, { type: "Transaction – general", subject: "", body: reply.says, author: to });
         host.notify(`${to} answered about ${ta}`);
       }, ANSWER_AFTER),

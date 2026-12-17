@@ -18,6 +18,8 @@ The screens, menus and shortcuts are Keel's own. The assistant adds to them in t
 
 ## How it fits together
 
+The logic is described step by step in [WORKFLOWS.md](WORKFLOWS.md).
+
 `../../keel/assist.ts` defines what Keel offers an assistant. Without one, Keel works as before.
 
 | File | Holds |
