@@ -62,6 +62,8 @@ type Action =
   | { type: "closeOthers"; id: string }
   /** One tab per security: change the screen a security's tab shows, in place. */
   | { type: "setKind"; id: string; kind: ViewKind }
+  /** A grid tab now shows another saved grid ("Save as new grid"). */
+  | { type: "showGrid"; id: string; grid: string }
   /** Show another screen of the same security, in the same pane. */
   | { type: "sheet"; fromId: string; kind: ViewKind; title: string }
   /** Show another screen of the same security, in split view. */
@@ -265,6 +267,8 @@ function reducer(s: WorkspaceState, a: Action): WorkspaceState {
       if (twin) return reducer(s, { type: "activate", id: twin.id });
       return { ...s, tabs: s.tabs.map((t) => (t.id === a.id ? { ...t, kind: a.kind } : t)) };
     }
+    case "showGrid":
+      return { ...s, tabs: s.tabs.map((t) => (t.id === a.id ? { ...t, grid: a.grid, title: a.grid } : t)) };
     case "close":
       return removeTabs(s, new Set([a.id]));
     case "closeMany":

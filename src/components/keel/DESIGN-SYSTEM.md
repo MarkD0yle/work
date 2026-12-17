@@ -191,6 +191,26 @@ Framework pass (11 December 2026, see `FRAMEWORK.md`) moved the last local copie
   lookup picks.
 - `useEdit.ts`: the read, edit and changed state every record shares.
 
+Group 8 (built 14 December 2026) added what a user saves about grids, and the panels that shape a
+table. The rules are in `FRAMEWORK.md`, "What a user saves".
+
+| File | What it holds |
+| --- | --- |
+| `ColumnChooser.tsx` | `ColumnChooser`: the Columns side panel. Selected and Available lists, Add / Remove, reorder, locked pinned columns, the Column layout picker, and the field that saves a column layout |
+| `QueryBuilder.tsx` | `QueryBuilder`: the advanced filter side panel. Conditions in All / Any groups, nested two deep, with a live match count |
+| `query.ts` | The advanced filter's model, kept out of the UI: `Group`, `Condition`, operators per field kind, `matches`, `describe`, `prune` |
+| `gridStore.ts` | Saved column layouts, grids and screen layouts, in the browser, with `useSaved()` so the grid, sidebar and Screen layout button update together. Owns the `keel.layouts` key that `layout.ts` used to |
+| `SaveGrid.tsx` | `SaveGridPopover`: "Save grid to My grids", hung from the grid's Save button |
+
+- `SplitButton` takes `faceDisabled` (disables the main button and leaves the menu available) and
+  `title`. The grid's Save ▾ uses both.
+- `LayoutIcon` takes `paneIndex`, to fill one pane of a saved layout by reading order.
+  `savedPanes` in `layout.ts` lists what each pane of a saved layout shows, in that order.
+- The sidebar section "My views" is now **My grids**. It holds the user's saved grids in their
+  folders, and each saved screen layout as a folder of its grids.
+- The tab strip's Layout button is now **Screen layout**, and lists the grids in each saved layout.
+- The grid's header shows `StatusTag` "Not saved" while the grid differs from its saved state.
+
 The tables below keep their original states and are a record of where each component came from.
 
 ### Shell
@@ -200,7 +220,7 @@ The tables below keep their original states and are a record of where each compo
 | Ribbon (`Ribbon.tsx`, `ribbonData.ts`) | Have | Tabs, groups, large and small commands, three densities, overflow, keyboard. Content is data |
 | Ribbon menu | **New** | Flat list with icons, one level of submenu, disabled items. Build on `Menu`, which has no submenu today. Fills the ~48 menus in `SCREENS.md` |
 | Contextual tab | Have | Add the transaction record's tab |
-| Sidebar (`Sidebar.tsx`) | Have | |
+| Sidebar (`Sidebar.tsx`) | Have | Favourites, My grids (saved grids, and saved screen layouts as folders), Shared, System |
 | Tab strip (`TabStrip.tsx`) | Have | |
 | Status bar | **New** | One 24px row under the work panel: row count, warning, environment. Replaces the count in the table footer |
 | Message bar | **New** | Inline, full width, above the content it is about. Tones: info, warning (amber), error (rose). Icon, text, close. Used by the row cap and the credit sections |
@@ -212,7 +232,9 @@ One table for everything, built on Material React Table with `mrtDefaults()`.
 
 | Component | State | Notes |
 | --- | --- | --- |
-| Main grid | Have | `TransactionsGrid`: toolbar, pill filters, column filters, pinned columns, selection bar, save view |
+| Main grid | Have | `TransactionsGrid`: toolbar, pill filters, column filters, advanced filter, pinned columns, selection bar, Save ▾ to My grids |
+| Column chooser | Have | `ColumnChooser`, a side panel. Column layouts, reusable on any grid |
+| Advanced filter | Have | `QueryBuilder` and `query.ts`, a side panel. The applied query shows as a chip in the toolbar |
 | Sub-grid | Promote | A small table inside a form panel. `Table` and `RowsCard` in `PortfolioSetup.tsx` are the start. Needs: title, mini toolbar (reset, add, delete), row checkboxes, entry row, empty state, own scroll, checkbox and dropdown cells, optional row reorder |
 | Matrix grid | Promote | Row labels down the side, a column per kind (`HedgeTable`). A sub-grid variant |
 | Row context menu | Have | `Menu`; extend the grid's items to the 17 in the reference |
@@ -258,7 +280,7 @@ The layout shared by the transaction, security master and portfolio records (23 
 | Side panel | Promote | `SidePanel` (security preview) and `NotesPanel` each build their own frame. One frame: header, body, optional footer; floats over the content when the pane is narrow |
 | Lookup panel | **New** | The side panel frame with a search row, a table and OK / Cancel |
 | Dialog | Promote | `QuickFind` is the only one; extract the frame for confirmations |
-| Popover | Promote | `LayoutPicker` and the workbook switcher each position their own |
+| Popover | Promote | `LayoutPicker`, `SaveGridPopover` and the workbook switcher each position their own |
 
 ## How screens open
 

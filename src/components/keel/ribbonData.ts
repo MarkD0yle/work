@@ -70,7 +70,7 @@ const M = {
     sub("Mortgage Loan", "Commercial fixed rate", "Commercial floating rate", "Residential 30-year"),
   ],
   newTa: [
-    "Security", "Swaps", "FRA", sub("Fee Income", "Security", "Commitment", "Credit Facility / Shelf Instrument"),
+    run("Security", "new-security-ta"), "Swaps", "FRA", sub("Fee Income", "Security", "Commitment", "Credit Facility / Shelf Instrument"),
     "Manager Cash", "Mortgage Loan", "Shareholder", "FX Forwards", "Cash", "Add Link",
   ],
   history: [run("Transaction History", "history"), "Income Transaction History", "Consolidated Transaction History"],

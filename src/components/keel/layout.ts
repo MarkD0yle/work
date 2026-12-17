@@ -283,6 +283,9 @@ export function fromSaved(n: SavedNode, tabFor: (p: PaneSpec) => string): Layout
 
 export const savedRects = (n: SavedNode): Shape => (n.type === "pane" ? "pane" : { dir: n.dir, children: n.children.map(savedRects) });
 
+/** What each pane of a saved layout shows, in reading order (the order LayoutIcon draws them). */
+export const savedPanes = (n: SavedNode): (PaneSpec | null)[] => (n.type === "pane" ? [n.show] : n.children.flatMap(savedPanes));
+
 const grid = (name: string): SavedNode => ({ type: "pane", show: { kind: "grid", title: name, grid: name } });
 const sec = (kind: ViewKind, title: string): SavedNode => ({ type: "pane", show: { kind, title, secId: "NGT-2027" } });
 
@@ -319,16 +322,7 @@ export const BUILT_IN_LAYOUTS: SavedLayout[] = [
   },
 ];
 
-const SAVED_KEY = "keel.layouts";
-export function loadLayouts(): SavedLayout[] {
-  try {
-    const v: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "[]");
-    return Array.isArray(v) ? (v as SavedLayout[]) : [];
-  } catch {
-    return [];
-  }
-}
-export const storeLayouts = (l: SavedLayout[]) => localStorage.setItem(SAVED_KEY, JSON.stringify(l));
+/* Saved screen layouts are kept with saved grids, in gridStore.ts. */
 
 /* ── Sync in layout ───────────────────────────────────────────────── */
 

@@ -45,7 +45,7 @@ export function Field({
   editing?: boolean;
   /** True for "<label> is required", or the message to show. */
   error?: boolean | string;
-  hint?: string;
+  hint?: ReactNode;
   mono?: boolean;
   /** Spans two columns of the form grid. */
   wide?: boolean;
@@ -99,6 +99,7 @@ export function DateInput(props: InputProps) {
 }
 
 export function Select({
+  id,
   options,
   value,
   defaultValue,
@@ -110,6 +111,7 @@ export function Select({
   className,
   "aria-label": ariaLabel,
 }: Common & {
+  id?: string;
   options: readonly string[];
   value?: string;
   defaultValue?: string;
@@ -122,12 +124,13 @@ export function Select({
 }) {
   return (
     <select
+      id={id}
       aria-label={ariaLabel}
       value={value}
       defaultValue={defaultValue}
       disabled={disabled}
       onChange={onChange && ((e) => onChange(e.target.value))}
-      className={control({ invalid, cell }, placeholder !== undefined && value === "" && "text-neutral-400", className)}
+      className={control({ invalid, cell }, placeholder !== undefined && value === "" && "text-neutral-400!", className)}
     >
       {placeholder !== undefined && <option value="">{placeholder}</option>}
       {options.map((o) => (

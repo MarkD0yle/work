@@ -33,9 +33,9 @@ rule is still stated and the gap is listed under [Where the code departs](#where
 | Region | Holds | Never holds |
 | --- | --- | --- |
 | **Ribbon** | Commands that act on records, in tabs and groups. A contextual tab for the focused screen | Commands that only change how a table is shown; fields |
-| **Sidebar** | Where to go: saved views, the open list (vertical tabs), the close meter, theme | Commands on a record |
+| **Sidebar** | Where to go: Favourites, My grids (with saved screen layouts as folders), Shared, System, the open list (vertical tabs), the close meter, theme | Commands on a record |
 | **Tab strip** | What is open | Anything that is not an open screen |
-| **Work panel** | One screen, or a layout of panes each holding one screen | Navigation |
+| **Work panel** | One screen, or a screen layout of panes each holding one screen | Navigation |
 | **Side panel** | One thing consulted or picked while the screen beside it stays put | A place to do long work; a second side panel |
 | **Status bar** | Facts about the focused screen and the session: counts, a standing warning, time, ledger | Actions; anything that needs an answer |
 
@@ -62,7 +62,7 @@ Pick the type by what the user came to do. If two fit, the screen is two screens
 ```
 Header        eyebrow · title (display, 26px) · summary figures · the one primary action
 Message bar   optional: a standing condition of the list (row limit)
-Toolbar       status filter · search · save view / reset · refresh, export, print · filters, columns
+Toolbar       status filter · advanced filter chip · search · Reset, Save ▾ · refresh, export, print · filters, advanced filter, columns
 Table         pinned selection and ID columns on the left, row actions on the right
 Selection bar floats over the table while rows are ticked: count, value, actions, Esc
 ```
@@ -70,9 +70,46 @@ Selection bar floats over the table while rows are ticked: count, value, actions
 - One table per list screen, on the shared defaults (`mrtDefaults`).
 - A row click previews; a double-click or the ID opens. Nothing else opens a record from a row.
 - A right-click and the row's "…" button open the same menu.
-- Sorting, filtering and columns are the table's business and live in its toolbar. They are a
-  *view*; a changed view offers Save view and Reset, and nothing else marks it.
+- Sorting, filtering and columns are the table's business and live in its toolbar. Together they
+  are the *grid*, and the grid is what the user saves (see "What a user saves" below).
+- The header eyebrow names where the grid lives in the sidebar ("My grids · Daily close"), so the
+  screen and the sidebar read as one.
+- Columns and the advanced filter open as side panels beside the table and change nothing until
+  Apply. An applied advanced filter shows as a chip after the status filter, and the status
+  counts count only the rows it leaves.
 - The row count is in the status bar, not the table.
+
+### What a user saves
+
+Three levels, each holding the one below it. Each has one name and one icon, used the same way in
+the toolbar, the side panels, the sidebar and the Screen layout button.
+
+| Level | Icon | Holds | Saved from | Found in |
+| --- | --- | --- | --- | --- |
+| **Column layout** | columns | Which columns show, their order and widths | Save ▾ → Save column layout…, or the Columns panel | The Columns panel's Column layout picker. Works on any grid |
+| **Grid** | table | The rows it is drawn from, its column layout, sort, column filters, search, advanced filter and status filter | Save (changes to this grid), or Save ▾ → Save as new grid in My grids… | **My grids**, in the folder chosen when saving |
+| **Screen layout** | the pane arrangement | The panes, their sizes, and the grid or screen in each | The Screen layout button in the tab strip | The Screen layout button. One the user saves is also a **folder in My grids** |
+
+- **A grid opens as saved.** Opening it from My grids, or as a pane of a screen layout, gives the
+  same columns, sort and filters. A screen layout stores grid names, never copies of them, so
+  saving a grid changes every screen layout that holds it.
+- **Changed is marked.** From the first change to the grid, the header shows "Not saved", Reset
+  appears and Save is enabled. Reset goes back to the grid as saved, not to Keel's defaults. With
+  nothing changed, Save is disabled and its menu still offers both "Save as…" commands.
+- **Save as new grid** names the grid, picks its folder in My grids and lists what it keeps (only
+  what is set, columns always), each with a tick. A name already in My grids replaces that grid
+  and the button says "Replace". The tab then shows the new grid.
+- **Shared and system grids are read-only.** Save is disabled with a tooltip; Save as new grid
+  makes the user's own copy.
+- **A saved screen layout is a folder in My grids**, after the grid folders, marked with its pane
+  icon. Its name opens the layout; opened as a folder it lists the grid in each pane, by its name
+  in My grids, with an icon marking which pane it fills. The screen layouts Keel ships with are in
+  the Screen layout button only.
+- **While a screen layout is on screen,** each grid in it shows that pane icon in My grids in place
+  of its table icon, so the sidebar shows where each grid is.
+- **Deleting** a saved grid or screen layout from the sidebar happens at once, with Undo in the toast.
+  Deleting a column layout, or a screen layout from the Screen layout button, has no Undo yet.
+- Saved grids, column layouts and screen layouts are kept in the browser (`gridStore.ts`).
 
 ### Record
 
@@ -173,13 +210,16 @@ Footer        Cancel · OK        (a picker that opens something needs no footer
 | Working in something: a list, a record, a read-out, a report | **Tab** | Closing the tab |
 | Looking at something from a list row | **Side panel** preview; "Keep open" makes it a tab | Esc, or leaving the list |
 | Adding to or consulting something without leaving (notes) | **Side panel** | Esc |
+| Shaping a table: columns, advanced filter | **Side panel** beside the table; it shares the side with notes | Apply, Cancel, Esc |
+| Saving a grid to My grids | **Popover** from the Save button | Save, Cancel, Esc |
 | Filling a field from a list of records | **Side panel**, modal to the form | OK, Cancel, Esc |
 | Going to a known thing by name | **Dialog** (Quick find) | Choosing, Esc |
 | Confirming something that cannot be undone | **Dialog** | Its two buttons |
 | Moving between parts of one thing (sections, screens of a security) | **In place** | — |
 
 There are no drawers, no full-page takeovers, no tab that holds a single field, and no dialog that
-holds a form.
+holds a form. A short form that names something being saved (a grid, a screen layout) hangs from
+the button that saves it.
 
 **Tab identity.** A tab is named after the thing, not the screen ("NGT-2027", "Transaction 99323"),
 with an icon for the kind of screen. Opening something already open goes to its tab. Screens that
@@ -194,7 +234,9 @@ Decide by what the command acts on.
 | Records, from anywhere | **Ribbon**, global tab | New portfolio, View portfolio |
 | The focused screen's record or selection | **Ribbon**, contextual tab | Post, Reverse, Notes |
 | The record on this screen | **Screen header**, right | Modify, Post, Print |
-| How this table is shown | **Table toolbar** | Search, filter, columns, save view, export, refresh |
+| How this table is shown | **Table toolbar** | Search, filter, advanced filter, columns, Save ▾, Reset, export, refresh |
+| How the workspace is arranged | **Screen layout button**, tab strip | Presets, saved screen layouts, Save, keep panes in step |
+| What is saved: grids and screen layouts | **Sidebar**, My grids | Open, delete (on hover, with Undo) |
 | One row | **Row menu** ("…" and right-click) | View transaction, Review status |
 | The ticked rows | **Selection bar** | Post, Reverse, Delete, Compare |
 | The edit in progress | **Footer bar** | Save, Cancel |
@@ -224,7 +266,7 @@ Every screen states what it shows in each of these. "Design" means no screen has
 | **Missing** | The thing the tab pointed to is gone: one sentence and a way back, in the body | Transaction record |
 | **Read** | Values as text. Empty is "—". Nothing looks like an input | All records |
 | **Edit** | Controls replace values; "Editing" tag in the header; footer bar appears | All records |
-| **Changed** | "Not saved" tag in the header from the first change until Save. Leaving asks before discarding only if something was entered | Portfolio |
+| **Changed** | "Not saved" tag in the header from the first change until Save. Leaving asks before discarding only if something was entered. A grid marks it the same way, with Reset beside Save, and never asks on leaving | Portfolio, grids |
 | **Required** | Asterisk on the label, and on the section that holds it | Records |
 | **Invalid** | Shown after the first Save attempt, not while typing: red border and a sentence under the field, a count on the section, the list of what is left in the footer | Portfolio, transaction |
 | **Disabled** | 40% opacity. If it depends on another field, it enables as soon as that field allows. In read mode a field that does not apply shows "—" | Portfolio |
@@ -296,6 +338,8 @@ keyboard, including the row menu.
 - An error says what is wrong in the field's own words: "Units is required".
 - Numbers in sentences are counted for the reader: "2 required fields left: Units, Principal".
 - One name per thing. A record is called the same in its tab, its header, the ribbon and the menu.
+- Saved things are a **column layout**, a **grid** or a **screen layout**. Never "view", and never
+  "layout" alone. The sidebar section is **My grids**.
 
 ## 10. Width
 
@@ -308,7 +352,7 @@ screen runs in a tab, a pane, a split and the side panel.
 | Paired panels | Side by side where the form is 768px or wider; stacked below |
 | Record header | Drops facts below a 1024px pane, then the record kind below 672px. Title, status and actions stay |
 | Record form | Never wider than 980px; centred |
-| Table toolbar | In a pane, keeps what shapes the list (filter, search, columns) and drops refresh, export, print |
+| Table toolbar | In a pane, keeps what shapes the list (filter, search, advanced filter, columns, Save) and drops refresh, export, print. The advanced filter chip shows a count of conditions in place of the query |
 | Side panel | Docks where there is room; floats over the screen where there is not |
 | Ribbon | Never scrolls sideways; what does not fit moves into the overflow menu |
 

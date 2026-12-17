@@ -10,27 +10,43 @@
  *   filters and saving the view. These used to be ribbon groups.
  * - Notes open in a side panel beside the grid. A marker on the row shows
  *   how many notes it has, so you can see which rows carry one.
- * - "Save view" only appears once the view differs from the saved one.
+ * - The grid opens as saved in My grids (columns, sort, filters, advanced
+ *   filter, status). Save ▾ keeps changes to it; its menu saves a copy to My
+ *   grids or the columns as a column layout. Save is disabled, and Reset
+ *   hidden, until something differs from the saved grid. The header says
+ *   which folder of My grids the grid is in, and "Not saved" while edited.
  * - Txn # and the checkbox column stay pinned while you scroll sideways.
+ * - Columns opens a chooser beside the grid: move columns between Available
+ *   and Selected, and set their order. It shares the side with Notes.
+ * - Advanced filter opens a query builder in the same place: conditions in
+ *   AND / OR groups, nested. The applied query shows as a chip by the status
+ *   pills, whose counts then count only the rows it leaves.
  * - Double-click a row (or use its menu) to open Detail Analysis. Hold Shift
  *   to open it in split view beside the grid. */
 
 import clsx from "clsx";
 import {
-  Briefcase, Building2, ChevronRight, CircleCheck, Download, Ellipsis, Eye, FilePlus2, FileSearch, GitCompareArrows, History, Layers, Link2, ListChecks,
+  Briefcase, Building2, ChevronRight, CircleCheck, Columns3, Download, ListFilterPlus, Table2, X, Ellipsis, Eye, FilePlus2, FileSearch, GitCompareArrows, History, Layers, Link2, ListChecks,
   Printer, Receipt, RefreshCw, ScanSearch, Search, StickyNote, Trash2, Undo2, User,
 } from "lucide-react";
 import {
-  MaterialReactTable, MRT_ShowHideColumnsButton, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
-  useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_TableInstance,
+  MaterialReactTable, MRT_ToggleFiltersButton, MRT_ToggleFullScreenButton,
+  useMaterialReactTable, type MRT_ColumnDef, type MRT_RowSelectionState, type MRT_RowVirtualizer, type MRT_TableInstance,
 } from "material-react-table";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MessageBar, PanelNote } from "../record";
+import { useAssist, type AssistTone } from "../assist";
+import { ColumnChooser } from "../ColumnChooser";
+import { GRID_GROUPS, SHARED_GRIDS, SYSTEM_GRIDS } from "../data";
+import { columnsKey, DEFAULT_GRID, FOLDERS, gridKey, isEditable, saveGrid, useSaved, type ColumnState, type GridState } from "../gridStore";
+import { SaveGridPopover, type SaveSummary } from "../SaveGrid";
+import { QueryBuilder } from "../QueryBuilder";
+import { countLive, describe, matches, type Group, type QueryField } from "../query";
+import { MessageBar, PanelNote, StatusTag } from "../record";
 import type { GridCount } from "../StatusBar";
 import type { Note, PostedStatus, Transaction, ViewKind } from "../types";
 import { NotesPanel, type NoteDraft } from "./NotesPanel";
 import { closeState, compact, fmtUnits, mrtDefaults } from "../tokens";
-import { Button, IconButton, Menu, Num, Segmented, SelectionBar, StatusChip, Tile, type MenuItem as MenuEntry } from "../ui";
+import { Button, IconButton, Menu, Num, Segmented, SelectionBar, SplitButton, StatusChip, Tile, type MenuItem as MenuEntry } from "../ui";
 
 export type Filter = "all" | PostedStatus;
 
@@ -53,6 +69,8 @@ export type GridPreview = {
 
 export function TransactionsGrid({
   title,
+  gridName,
+  onSavedAs,
   rows,
   onSelectionChange,
   onOpen,
@@ -68,8 +86,13 @@ export function TransactionsGrid({
   preview,
   onCompare,
   status,
+  onNewTransaction,
 }: {
   title: string;
+  /** The grid's name in My grids (or Shared, System): what it opens as and saves to. */
+  gridName: string;
+  /** Saved as a new grid: this tab now shows that grid. */
+  onSavedAs?: (name: string) => void;
   rows: Transaction[];
   onSelectionChange: (rows: Transaction[]) => void;
   onOpen: (kind: ViewKind, secId: string, opts?: { inSplit?: boolean; keep?: boolean }) => void;
@@ -88,12 +111,21 @@ export function TransactionsGrid({
   preview?: GridPreview;
   /** Compare the securities on the ticked rows. Workbook layout only. */
   onCompare?: (secIds: string[]) => void;
+  /** Starts a new transaction. Only where there is a form for one (Keel Next). */
+  onNewTransaction?: () => void;
   /** Status filter shared with the other tables in a layout. */
   status?: { value: Filter; onChange: (f: Filter) => void };
 }) {
   const { byTa, open: openNotes } = notes;
   const notesTxn = notes.openTa === null ? undefined : rows.find((r) => r.ta === notes.openTa);
-  const [ownFilter, setOwnFilter] = useState<Filter>("all");
+  const store = useSaved();
+  const saved = store.grids.find((g) => g.name === gridName);
+  /* What the grid opens as: its saved state, read once. Saving later moves the baseline, not the table. */
+  const [opening] = useState<GridState>(() => saved?.state ?? DEFAULT_GRID);
+  const baseline = saved?.state ?? DEFAULT_GRID;
+  const editable = isEditable(gridName, store.grids);
+  const folderName = folderOf(gridName, saved?.folder);
+  const [ownFilter, setOwnFilter] = useState<Filter>(opening.status);
   const filter = status?.value ?? ownFilter;
   const setFilter = status?.onChange ?? setOwnFilter;
   const [rowSelection, setRowSelection] = useState<MRT_RowSelectionState>({});
@@ -101,17 +133,60 @@ export function TransactionsGrid({
   const [rowMenu, setRowMenu] = useState<{ x: number; y: number; row: Transaction } | null>(null);
   const [capNoted, setCapNoted] = useState(false);
   const root = useRef<HTMLDivElement>(null);
-  const [savedSig, setSavedSig] = useState(DEFAULT_SIG);
+  const saveBtn = useRef<HTMLSpanElement>(null);
+  const [saveAt, setSaveAt] = useState<{ right: number; top: number; anchor: HTMLElement } | null>(null);
+  /* The side panel beside the grid: the column chooser, the advanced filter, or Notes when neither. */
+  const [side, setSide] = useState<"columns" | "query" | null>(null);
+  /* Columns opened from "Save column layout…": the name field has the focus. */
+  const [saveColumns, setSaveColumns] = useState(false);
+  const toggleSide = (which: "columns" | "query") => {
+    if (side !== which) openNotes(null);
+    setSaveColumns(false);
+    setSide(side === which ? null : which);
+  };
+  /* Opening notes takes the side panel (state adjusted during render). */
+  const [lastNotes, setLastNotes] = useState(notes.openTa);
+  if (lastNotes !== notes.openTa) {
+    setLastNotes(notes.openTa);
+    if (notes.openTa !== null) setSide(null);
+  }
+
+  /* With an assistant: its notes get a column, and one can be open beside the table. */
+  const assistant = useAssist();
+  const found = assistant?.found;
+  const openRow = assistant?.host.openRow ?? null;
+  const findingTxn = openRow === null ? undefined : rows.find((r) => r.ta === openRow);
+  const [tone, setTone] = useState<AssistTone | null>(null);
+  const [lastOpenRow, setLastOpenRow] = useState(openRow);
+  if (lastOpenRow !== openRow) {
+    setLastOpenRow(openRow);
+    if (openRow !== null) {
+      setSide(null);
+      /* The row must be in the list it is open beside. */
+      if (tone && found?.get(openRow)?.tone !== tone) setTone(null);
+    }
+  }
+
+  /* Advanced filter: applied before the status pills, so their counts are of the rows it leaves. */
+  const [query, setQuery] = useState<Group | null>(opening.query);
+  const queryFields = useMemo(() => transactionFields(rows), [rows]);
+  const fieldMap = useMemo(() => new Map(queryFields.map((f) => [f.key as string, f])), [queryFields]);
+  const queried = useMemo(() => (query ? rows.filter((r) => matches(query, r, fieldMap)) : rows), [rows, query, fieldMap]);
 
   const counts = useMemo(() => {
-    const c = { all: rows.length, Posted: 0, "Not Posted": 0, Deleted: 0 };
-    rows.forEach((r) => c[r.status]++);
+    const c = { all: queried.length, Posted: 0, "Not Posted": 0, Deleted: 0 };
+    queried.forEach((r) => c[r.status]++);
     return c;
-  }, [rows]);
+  }, [queried]);
 
+  const byStatus = useMemo(() => (filter === "all" ? rows : rows.filter((r) => r.status === filter)), [rows, filter]);
   // A new array when notes change, so the Notes column recounts (the table caches cell values per data set).
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const data = useMemo(() => (filter === "all" ? [...rows] : rows.filter((r) => r.status === filter)), [rows, filter, byTa]);
+   
+  const data = useMemo(
+    () => queried.filter((r) => (filter === "all" || r.status === filter) && (!tone || found?.get(r.ta)?.tone === tone)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [queried, filter, byTa, found, tone],
+  );
   const selected = useMemo(() => rows.filter((r) => rowSelection[String(r.ta)]), [rows, rowSelection]);
 
   const close = useMemo(() => closeState(rows), [rows]);
@@ -126,6 +201,10 @@ export function TransactionsGrid({
     setRowSelection({});
     if (!left && filter === "Not Posted") setFilter("all");
   };
+
+  /* Ticked rows Post acts on. Several at once leave out any the assistant has a question about. */
+  const unposted = selected.filter((r) => r.status === "Not Posted");
+  const postable = unposted.length > 1 && found ? unposted.filter((r) => found.get(r.ta)?.tone === "ready") : unposted;
 
   const selectedSecs = useMemo(() => [...new Set(selected.map((r) => r.secId))], [selected]);
 
@@ -178,6 +257,19 @@ export function TransactionsGrid({
           ) : null;
         },
       },
+      ...(assistant
+        ? [
+            {
+              id: "keel",
+              header: "Keel's note",
+              size: 250,
+              /* Sorts by how pressing the note is. */
+              accessorFn: (r: Transaction) => ["fix", "ask", "ready", undefined].indexOf(assistant.found.get(r.ta)?.tone),
+              enableColumnFilter: false,
+              Cell: ({ row }: { row: { original: Transaction } }) => <assistant.assist.Cell ta={row.original.ta} />,
+            },
+          ]
+        : []),
       { accessorKey: "portfolio", header: "Portfolio", size: 104 },
       { accessorKey: "toPortfolio", header: "To portfolio", size: 104, Cell: ({ cell }) => cell.getValue<string>() || <span className="text-neutral-300">—</span> },
       {
@@ -204,11 +296,14 @@ export function TransactionsGrid({
       { accessorKey: "settleDate", header: "Settle date", size: 104 },
       ...numberCols,
     ],
-    [onOpen, byTa, openNotes],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [onOpen, byTa, openNotes, found],
   );
 
+  const virtual = useRef<MRT_RowVirtualizer<HTMLDivElement, HTMLTableRowElement>>(null);
   const table = useMaterialReactTable<Transaction>({
     ...mrtDefaults<Transaction>(),
+    rowVirtualizerInstanceRef: virtual,
     columns,
     data,
     getRowId: (r) => String(r.ta),
@@ -222,6 +317,8 @@ export function TransactionsGrid({
               table.resetColumnFilters(true);
               table.resetGlobalFilter(true);
               setFilter("all");
+              setQuery(null);
+              setTone(null);
             }}
           >
             Clear search and filters
@@ -245,6 +342,12 @@ export function TransactionsGrid({
       density: "compact",
       showGlobalFilter: true,
       columnPinning: { left: ["mrt-row-select", "ta"], right: ["mrt-row-actions"] },
+      columnVisibility: opening.columns.visibility,
+      columnOrder: opening.columns.order,
+      columnSizing: opening.columns.sizing,
+      sorting: opening.sorting,
+      columnFilters: opening.columnFilters,
+      globalFilter: opening.globalFilter,
     },
     muiTableBodyRowProps: ({ row }) => ({
       hover: true,
@@ -262,7 +365,7 @@ export function TransactionsGrid({
       sx: {
         cursor: preview ? "pointer" : "default",
         height: 34,
-        ...(preview?.isCurrent(row.original) && { "& td": { backgroundColor: "var(--color-neutral-200) !important" } }),
+        ...((findingTxn ? row.original.ta === findingTxn.ta : preview?.isCurrent(row.original)) && { "& td": { backgroundColor: "var(--color-neutral-200) !important" } }),
         ...(row.original.status === "Deleted" && { "& td": { color: "var(--color-neutral-400)" } }),
       },
     }),
@@ -278,37 +381,54 @@ export function TransactionsGrid({
       </IconButton>
     ),
     renderToolbarInternalActions: ({ table }) => {
-      const sig = signature(table, filter);
+      const now = capture(table, filter, query, store.columnLayouts);
+      const edited = gridKey(now) !== gridKey(baseline);
       return (
         <div className="flex items-center gap-0.5 text-neutral-600 [&_.MuiIconButton-root]:h-8 [&_.MuiIconButton-root]:w-8">
-          {sig !== savedSig && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  table.resetSorting(true);
-                  table.resetColumnFilters(true);
-                  table.resetGlobalFilter(true);
-                  table.resetColumnVisibility(true);
-                  setFilter("all");
-                  setSavedSig(DEFAULT_SIG);
-                }}
-              >
-                Reset
-              </Button>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setSavedSig(sig);
-                  onNotify(`View "${title}" saved`);
-                }}
-              >
-                Save view
-              </Button>
-              <span className="mx-1.5 h-5 w-px bg-neutral-200" />
-            </>
+          {edited && (
+            <Button size="sm" variant="ghost" title="Back to the grid as saved" onClick={() => {
+                restoreTable(table, baseline);
+                setFilter(baseline.status);
+                setQuery(baseline.query);
+              }}>
+              Reset
+            </Button>
           )}
+          <span ref={saveBtn} className="contents">
+            <SplitButton
+              size="sm"
+              faceDisabled={!edited || !editable}
+              title={!editable ? "A shared or system grid: save a copy to My grids" : edited ? `Save changes to "${gridName}"` : "Nothing to save"}
+              onClick={() => {
+                saveGrid({ name: gridName, source: saved?.source ?? gridName, state: now, folder: saved?.folder ?? builtInFolder(gridName), override: saved ? saved.override : true });
+                onNotify(`Saved "${gridName}"`);
+              }}
+              menuLabel="More ways to save"
+              items={[
+                {
+                  label: "Save as new grid in My grids…",
+                  icon: <Table2 size={14} />,
+                  onSelect: () => {
+                    const r = saveBtn.current?.parentElement?.getBoundingClientRect();
+                    const anchor = saveBtn.current?.parentElement;
+                    if (r && anchor) setSaveAt({ right: Math.max(12, window.innerWidth - r.right), top: r.bottom + 4, anchor });
+                  },
+                },
+                {
+                  label: "Save column layout…",
+                  icon: <Columns3 size={14} />,
+                  onSelect: () => {
+                    openNotes(null);
+                    setSaveColumns(true);
+                    setSide("columns");
+                  },
+                },
+              ]}
+            >
+              Save
+            </SplitButton>
+          </span>
+          <span className="mx-1.5 h-5 w-px bg-neutral-200" />
           {/* A pane in a layout is short on width: keep only what shapes the list. */}
           <div className="contents group-data-paned/pane:@max-5xl:hidden">
           <IconButton size="md"
@@ -335,13 +455,31 @@ export function TransactionsGrid({
           <span className="mx-1.5 h-5 w-px bg-neutral-200" />
           </div>
           <MRT_ToggleFiltersButton table={table} />
-          <MRT_ShowHideColumnsButton table={table} />
+          <IconButton
+            size="md"
+            label={query ? `Advanced filter (${countLive(query, fieldMap)} conditions)` : "Advanced filter"}
+            aria-pressed={side === "query"}
+            className={clsx("relative", side === "query" && "bg-neutral-100 text-neutral-900", query && "text-keel")}
+            onClick={() => toggleSide("query")}
+          >
+            <ListFilterPlus size={16} strokeWidth={1.7} />
+            {query && <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 bg-keel" aria-hidden />}
+          </IconButton>
+          <IconButton
+            size="md"
+            label="Choose columns"
+            aria-pressed={side === "columns"}
+            className={clsx(side === "columns" && "bg-neutral-100 text-neutral-900")}
+            onClick={() => toggleSide("columns")}
+          >
+            <Columns3 size={16} strokeWidth={1.7} />
+          </IconButton>
           <span className="contents group-data-paned/pane:hidden"><MRT_ToggleFullScreenButton table={table} /></span>
         </div>
       );
     },
     renderTopToolbarCustomActions: () => (
-      <div className="pl-1">
+      <div className="flex min-w-0 items-center gap-2 pl-1">
         <Segmented<Filter>
           size="sm"
           value={filter}
@@ -353,6 +491,23 @@ export function TransactionsGrid({
             { value: "Deleted", label: `Deleted ${counts.Deleted}` },
           ]}
         />
+        {query && (
+          <span className="flex h-7 min-w-0 items-center border border-keel/40 bg-keel/5 text-xs">
+            <button
+              type="button"
+              title={describe(query, fieldMap)}
+              onClick={() => toggleSide("query")}
+              className="flex h-full min-w-0 items-center gap-1.5 px-2 hover:bg-keel/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-keel"
+            >
+              <ListFilterPlus size={13} className="shrink-0 text-keel" />
+              <span className="max-w-[260px] truncate font-medium text-neutral-900 group-data-paned/pane:@max-5xl:hidden">{describe(query, fieldMap)}</span>
+              <span className="hidden text-neutral-700 group-data-paned/pane:@max-5xl:inline">{countLive(query, fieldMap)} conditions</span>
+            </button>
+            <IconButton label="Clear advanced filter" className="h-full! w-6!" onClick={() => setQuery(null)}>
+              <X size={12} />
+            </IconButton>
+          </span>
+        )}
       </div>
     ),
     renderBottomToolbar: () => (
@@ -369,6 +524,34 @@ export function TransactionsGrid({
 
   useEffect(() => preview?.onListed(table.getRowModel().rows.map((r) => r.original)));
 
+  /* A finding opened from elsewhere brings its row into view. */
+  useEffect(() => {
+    if (openRow === null) return;
+    const i = table.getRowModel().rows.findIndex((r) => r.original.ta === openRow);
+    if (i >= 0) virtual.current?.scrollToIndex(i, { align: "center" });
+  }, [openRow, table]);
+
+  const now = capture(table, filter, query, store.columnLayouts);
+  const edited = gridKey(now) !== gridKey(baseline);
+  const label = (id: string) => {
+    const h = table.getColumn(id)?.columnDef.header;
+    return typeof h === "string" && h ? h : id;
+  };
+  const dataCols = table.getAllLeafColumns().filter((c) => !c.id.startsWith("mrt-"));
+  const summary: SaveSummary = {
+    columns: [
+      `${dataCols.filter((c) => c.getIsVisible()).length} of ${dataCols.length} shown`,
+      now.columns.order.length > 0 && "reordered",
+      Object.keys(now.columns.sizing).length > 0 && "widths set",
+    ].filter(Boolean).join(", "),
+    columnLayout: store.columnLayouts.find((l) => l.id === now.columnLayoutId)?.name,
+    sorting: now.sorting.map((x) => `${label(x.id)} ${x.desc ? "↓" : "↑"}`).join(", ") || undefined,
+    columnFilters: now.columnFilters.map((f) => label(f.id)).join(", ") || undefined,
+    globalFilter: now.globalFilter ? `“${now.globalFilter}”` : undefined,
+    query: query ? describe(query, fieldMap) : undefined,
+    status: filter !== "all" ? (filter === "Not Posted" ? "Not posted" : filter) : undefined,
+  };
+
   const shown = table.getFilteredRowModel().rows.length;
   const capped = total !== undefined && total > rows.length;
   /* At the row limit the count is out of everything in the ledger, not only the rows loaded. */
@@ -383,7 +566,7 @@ export function TransactionsGrid({
     { label: "View block", icon: <Layers size={14} />, disabled: true },
     { kind: "separator" },
     { label: "Review status", icon: <Eye size={14} />, items: ["Reviewed", "Not reviewed", "Needs attention"].map((label) => ({ label, onSelect: off })) },
-    { label: "New transaction", icon: <FilePlus2 size={14} />, items: NEW_TRANSACTION.map((label) => ({ label, onSelect: off })) },
+    { label: "New transaction", icon: <FilePlus2 size={14} />, items: NEW_TRANSACTION.map((label) => ({ label, onSelect: label === "Security" && onNewTransaction ? onNewTransaction : off })) },
     { kind: "separator" },
     { label: "View security master", icon: <FileSearch size={14} />, onSelect: () => onOpen("smf", r.secId) },
     { label: "View issuer", icon: <Building2 size={14} />, onSelect: off },
@@ -396,6 +579,7 @@ export function TransactionsGrid({
     { label: "Consolidated transaction history", icon: <History size={14} />, onSelect: off },
     { label: "Detail analysis", icon: <ScanSearch size={14} />, onSelect: () => onOpen("detail", r.secId) },
     { label: "Notes", icon: <StickyNote size={14} />, onSelect: () => openNotes(r.ta) },
+    ...(assistant ? [{ label: "What Keel found", icon: <ListChecks size={14} />, onSelect: () => assistant.host.setOpenRow(r.ta) }] : []),
     { kind: "separator" },
     { label: "Print", icon: <Printer size={14} />, onSelect: () => onNotify("Print is not part of the prototype") },
     { label: "Export", icon: <Download size={14} />, onSelect: () => onNotify(`${exportCsv(title, [r])} row exported to CSV`) },
@@ -404,14 +588,36 @@ export function TransactionsGrid({
 
   return (
     <div ref={root} className="@container relative flex h-full min-h-0 flex-col bg-white">
+      {saveAt && (
+        <SaveGridPopover
+          at={saveAt}
+          anchor={saveAt.anchor}
+          suggestedName={editable && !saved?.override && saved ? `${gridName} copy` : `My ${gridName.charAt(0).toLowerCase()}${gridName.slice(1)}`}
+          folder={saved?.folder ?? builtInFolder(gridName)}
+          state={now}
+          summary={summary}
+          onClose={() => setSaveAt(null)}
+          onSave={(name, folder, state) => {
+            const builtIn = builtInFolder(name);
+            saveGrid({ name, folder: builtIn ?? folder, source: saved?.source ?? gridName, state, override: !!builtIn });
+            setSaveAt(null);
+            onNotify(`Saved "${name}" to My grids · ${FOLDERS.find((f) => f.id === (builtIn ?? folder))?.name}`);
+            if (name !== gridName) onSavedAs?.(name);
+          }}
+        />
+      )}
       {rowMenu && <Menu width={ROW_MENU_W} x={rowMenu.x} y={rowMenu.y} items={menuFor(rowMenu.row)} onClose={() => setRowMenu(null)} />}
       {/* View header: where you are, and how far the close has got. */}
       <header className="flex group-data-paned/pane:hidden shrink-0 items-stretch border-b border-neutral-200">
         <div className="flex min-w-0 shrink-0 flex-col justify-center gap-1 py-3 pr-6 pl-4">
+          {/* Where the grid lives in the sidebar, so the two read as one. */}
           <p className="k-eyebrow flex items-center gap-1.5">
-            Daily close <ChevronRight size={10} /> Refreshed {refreshed}
+            {folderName} <ChevronRight size={10} /> Refreshed {refreshed}
           </p>
-          <h2 className="truncate font-display text-[26px] leading-none text-neutral-950">{title}</h2>
+          <h2 className="flex min-w-0 items-center gap-2 font-display text-[26px] leading-none text-neutral-950">
+            <span className="truncate">{title}</span>
+            {edited && <StatusTag>Not saved</StatusTag>}
+          </h2>
         </div>
 
         <div className="hidden min-w-0 flex-1 items-center gap-5 border-l border-neutral-200 px-5 @3xl:flex">
@@ -451,11 +657,28 @@ export function TransactionsGrid({
           More rows match than can be shown: {rows.length.toLocaleString("en-US")} of {total.toLocaleString("en-US")}. Filter or search to narrow the list.
         </MessageBar>
       )}
+      {assistant && (
+        <assistant.assist.Strip
+          rows={rows}
+          tone={tone}
+          onTone={(t) => {
+            setTone(t);
+            if (t) setFilter("all");
+          }}
+          onTick={(tas) => setRowSelection(Object.fromEntries(tas.map((ta) => [String(ta), true])))}
+        />
+      )}
       <div className="relative flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1 group-data-paned/pane:@max-5xl:[&_.MuiTextField-root]:!w-[132px] [&_.MuiPaper-root]:flex [&_.MuiPaper-root]:h-full [&_.MuiPaper-root]:flex-col [&_.MuiTableContainer-root]:flex-1">
           <MaterialReactTable table={table} />
         </div>
-        {notesTxn && (
+        {side === "columns" ? (
+          <ColumnChooser key={String(saveColumns)} table={table} saveFirst={saveColumns} onNotify={onNotify} onClose={() => setSide(null)} />
+        ) : side === "query" ? (
+          <QueryBuilder<Transaction> fields={queryFields} rows={byStatus} value={query} onApply={setQuery} onClose={() => setSide(null)} />
+        ) : assistant && findingTxn && !notesTxn ? (
+          <assistant.assist.Panel row={findingTxn} />
+        ) : notesTxn && (
           <NotesPanel
             txn={notesTxn}
             notes={byTa[notesTxn.ta] ?? []}
@@ -469,8 +692,8 @@ export function TransactionsGrid({
       {/* Actions appear where the eye already is, and only while rows are ticked. */}
       {selected.length > 0 && (
         <SelectionBar count={selected.length} detail={compact(selected.reduce((a, r) => a + r.principal, 0))} onClear={() => setRowSelection({})}>
-          <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!selected.some((r) => r.status === "Not Posted")} onClick={postSelected}>
-            Post {selected.filter((r) => r.status === "Not Posted").length || ""}
+          <Button size="md" variant="primary" icon={<CircleCheck size={14} />} disabled={!postable.length} title={postable.length < unposted.length ? `${unposted.length - postable.length} of the ticked rows need a look first` : undefined} onClick={postSelected}>
+            Post {postable.length || ""}{postable.length < unposted.length && " ready"}
           </Button>
           {onCompare && selectedSecs.length >= 2 && (
             <Button
@@ -504,13 +727,72 @@ const ROW_MENU_W = 272;
 /* The kinds of transaction the row menu can start. */
 const NEW_TRANSACTION = ["Security", "Swaps", "FRA", "Fee income", "Manager cash", "Mortgage loan", "Shareholder", "FX forwards", "Cash", "Add link"];
 
-/* A view is "changed" when its sort, filters, search or columns differ from
- * the saved one. */
-const DEFAULT_SIG = JSON.stringify(["all", [], [], "", []]);
-function signature(table: MRT_TableInstance<Transaction>, filter: Filter) {
+/* What the grid shows now, in the form My grids saves. */
+function capture(table: MRT_TableInstance<Transaction>, filter: Filter, query: Group | null, layouts: { id: string; columns: ColumnState }[]): GridState {
   const s = table.getState();
-  const hidden = Object.entries(s.columnVisibility).filter(([, v]) => v === false).map(([k]) => k).sort();
-  return JSON.stringify([filter, s.sorting, s.columnFilters, s.globalFilter ?? "", hidden]);
+  const data = (ids: string[]) => ids.filter((id) => !id.startsWith("mrt-"));
+  /* Only an order that differs from the columns as defined is kept. */
+  const order = data(s.columnOrder);
+  const moved = order.length > 0 && order.join() !== data(table.getAllLeafColumns().map((c) => c.id)).join();
+  const columns: ColumnState = {
+    visibility: Object.fromEntries(Object.entries(s.columnVisibility).filter(([, v]) => v === false)),
+    order: moved ? order : [],
+    sizing: s.columnSizing,
+  };
+  return {
+    columns,
+    columnLayoutId: layouts.find((l) => columnsKey(l.columns) === columnsKey(columns))?.id,
+    sorting: s.sorting,
+    columnFilters: s.columnFilters,
+    globalFilter: s.globalFilter ?? "",
+    status: filter,
+    query,
+  };
+}
+
+/* Puts the table back as a grid state has it. The status pill and advanced filter are the caller's. */
+function restoreTable(table: MRT_TableInstance<Transaction>, g: GridState) {
+  table.setColumnVisibility(g.columns.visibility);
+  table.setColumnOrder(g.columns.order);
+  table.setColumnSizing(g.columns.sizing);
+  table.setSorting(g.sorting);
+  table.setColumnFilters(g.columnFilters);
+  table.setGlobalFilter(g.globalFilter);
+}
+
+/* The folder of My grids a grid that ships with Keel sits in, if it is one. */
+const builtInFolder = (name: string) => GRID_GROUPS.find((g) => g.items.includes(name))?.id;
+
+/* The grid's place in the sidebar, for the header: "My grids · Daily close", "Shared · Operations". */
+function folderOf(name: string, folder?: string) {
+  if (folder) return `My grids · ${FOLDERS.find((f) => f.id === folder)?.name ?? "Saved grids"}`;
+  for (const [section, groups] of [["My grids", GRID_GROUPS], ["Shared", SHARED_GRIDS], ["System", SYSTEM_GRIDS]] as const) {
+    const g = groups.find((x) => x.items.includes(name));
+    if (g) return `${section} · ${g.name}`;
+  }
+  return "My grids";
+}
+
+/* The fields the advanced filter can test. Choice fields offer the values in the data. */
+function transactionFields(rows: Transaction[]): QueryField<Transaction>[] {
+  const opts = (k: keyof Transaction) => [...new Set(rows.map((r) => String(r[k])))].sort((a, b) => a.localeCompare(b));
+  return [
+    { key: "ta", label: "Txn #", kind: "number" },
+    { key: "type", label: "Transaction type", kind: "choice", options: opts("type") },
+    { key: "status", label: "Status", kind: "choice", options: ["Posted", "Not Posted", "Deleted"] },
+    { key: "portfolio", label: "Portfolio", kind: "choice", options: opts("portfolio") },
+    { key: "toPortfolio", label: "To portfolio", kind: "text" },
+    { key: "secId", label: "Sec ID", kind: "text" },
+    { key: "secIdType", label: "ID type", kind: "choice", options: opts("secIdType") },
+    { key: "assetClass", label: "Asset class", kind: "choice", options: opts("assetClass") },
+    { key: "issuer", label: "Issuer", kind: "text" },
+    { key: "tradeDate", label: "Trade date", kind: "date" },
+    { key: "settleDate", label: "Settle date", kind: "date" },
+    { key: "units", label: "Units", kind: "number" },
+    { key: "settleCash", label: "Settlement cash", kind: "number" },
+    { key: "fxRate", label: "FX rate", kind: "number" },
+    { key: "principal", label: "Principal", kind: "number" },
+  ];
 }
 
 function exportCsv(name: string, rows: Transaction[]) {
